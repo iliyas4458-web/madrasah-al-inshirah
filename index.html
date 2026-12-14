@@ -45,7 +45,28 @@ function logout(){document.getElementById('app').classList.add('hidden');documen
 function init(){let y=document.getElementById('year'),m=document.getElementById('month');y.innerHTML='';m.innerHTML='';for(let i=2025;i<=2030;i++)y.add(new Option(i+' সাল',i));months.forEach((x,i)=>m.add(new Option(x,i)));let now=new Date();y.value=Math.min(2030,Math.max(2025,now.getFullYear()));m.value=now.getMonth();document.getElementById('institution').value=db.institution||'মাদ্রাসা আল ইনশিরাহ্';document.getElementById('brandTitle').textContent=db.institution||'মাদ্রাসা আল ইনশিরাহ্';render()}
 function key(){return document.getElementById('year').value+'-'+document.getElementById('month').value}
 function money(n){return '₹'+Number(n||0).toLocaleString('bn-IN',{maximumFractionDigits:2})}
-function addStudent(){let roll=document.getElementById('roll').value.trim(),name=document.getElementById('name').value.trim(),phone=document.getElementById('phone').value.replace(/\D/g,''),fee=Number(document.getElementById('fee').value);if(!roll||!name||fee<=0){alert('রোল নম্বর, শিক্ষার্থীর নাম ও সঠিক বেতন লিখুন');return}if(db.students.some(s=>String(s.roll||'')===roll)){alert('এই রোল নম্বরটি আগে থেকেই ব্যবহার হয়েছে');return}db.students.push({id:Date.now(),roll,name,phone,fee,payments:{}});save();render();['roll','name','phone','fee'].forEach(x=>document.getElementById(x).value='')}
+
+function addStudent(){let roll=document.getElementById('roll').value.trim(),
+name=document.getElementById('name').value.trim(),
+guardian=document.getElementById('guardian').value.trim(),
+phone=document.getElementById('phone').value.replace(/\D/g,''),
+fee=Number(document.getElementById('fee').value);
+
+if(!roll||!name||fee<=0){
+alert('রোল নম্বর, শিক্ষার্থীর নাম ও সঠিক বেতন লিখুন');
+return
+}
+if(db.students.some(s=>String(s.roll||'')===roll)){
+alert('এই রোল নম্বরটি আগে থেকেই ব্যবহার হয়েছে');
+return
+}
+
+db.students.push({id:Date.now(),roll,name,guardian,phone,fee,payments:{}});
+save();
+render();
+['roll','name','guardian','phone','fee'].forEach(x=>document.getElementById(x).value='')
+}
+  
 function editStudent(id){let s=db.students.find(x=>x.id===id);if(!s)return;let r=prompt('শিক্ষার্থীর রোল নম্বর',s.roll||'');if(r===null)return;let n=prompt('শিক্ষার্থীর নাম',s.name);if(n===null)return;let f=prompt('মাসিক বেতন',s.fee);if(f===null)return;let p=prompt('WhatsApp নম্বর',s.phone);if(p===null)return;if(!r.trim()){alert('রোল নম্বর খালি রাখা যাবে না');return}if(db.students.some(x=>x.id!==id&&String(x.roll||'')===r.trim())){alert('এই রোল নম্বরটি অন্য শিক্ষার্থীর আছে');return}s.roll=r.trim();s.name=n.trim()||s.name;s.fee=Math.max(0,Number(f)||0);s.phone=p.replace(/\D/g,'');save();render()}
 function removeStudent(id){if(!confirm('শিক্ষার্থী ও তার সব জমার হিসাব মুছে ফেলবেন?'))return;db.students=db.students.filter(s=>s.id!==id);save();render()}
 function setPayment(id){let s=db.students.find(x=>x.id===id);if(!s)return;let k=key(),v=prompt('এই মাসে মোট কত টাকা জমা হয়েছে?',s.payments[k]||'');if(v===null)return;s.payments[k]=Math.max(0,Number(v)||0);save();render()}
