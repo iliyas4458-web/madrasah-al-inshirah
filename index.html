@@ -36,6 +36,8 @@ const months=['জানুয়ারি','ফেব্রুয়ারি',
 const KEY='salary_manager_2030';
 let db;try{db=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){db=null}
 db=db&&Array.isArray(db.students)&&db.expenses&&typeof db.expenses==='object'?db:{password:'123456',students:[],expenses:{},institution:'মাদ্রাসা আল ইনশিরাহ্'};
+  db.password='123456';
+save();
 if(!db.institution || db.institution==='আমাদের প্রতিষ্ঠান') db.institution='মাদ্রাসা আল ইনশিরাহ্';
 function save(){localStorage.setItem(KEY,JSON.stringify(db))}
 function login(){if(document.getElementById('password').value===db.password){document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');document.getElementById('error').textContent='';init()}else document.getElementById('error').textContent='পাসওয়ার্ড সঠিক নয়। আবার চেষ্টা করুন।'}
