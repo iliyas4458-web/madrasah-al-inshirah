@@ -16,6 +16,65 @@
 @media(max-width:900px){.layout{grid-template-columns:1fr}.side-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}.side-grid .card{margin-bottom:0}}
 @media(max-width:620px){.topbar{padding:15px}.top-inner{align-items:flex-start}.brand h1{font-size:19px}.top-tag{display:none}.wrap{padding:0 12px;margin:16px auto}.toolbar{align-items:flex-start}.filters{width:100%}.filters select{flex:1;min-width:0}.institution-input{max-width:none;width:100%}.stats{gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}.stat{padding:13px}.stat strong{font-size:21px}.stat.expense{grid-column:1/-1}.card{padding:14px;border-radius:14px}.grid3,.grid4{grid-template-columns:1fr}.side-grid{grid-template-columns:1fr}.card-head{align-items:flex-start}.table-wrap{margin:0 -2px}th,td{padding:9px 8px}.welcome h2{font-size:19px}}
 @media print{body{background:#fff}.topbar{background:#fff;color:#102a43;box-shadow:none;border-bottom:2px solid #102a43}.brand p,.top-tag{color:#52687b}.no-print,.login-screen{display:none!important}.wrap{max-width:none;margin:0;padding:0}.layout{display:block}.card,.stat{box-shadow:none;break-inside:avoid}.side-grid{display:grid;grid-template-columns:1fr 1fr}.wa{display:none}table{font-size:10px}}
+/* Professional Dashboard Design */
+.topbar{
+background:linear-gradient(120deg,#102a43,#087f5b);
+padding:24px;
+}
+.brand-mark{
+width:52px;
+height:52px;
+border-radius:16px;
+background:#ffffff24;
+}
+.wrap{
+max-width:1500px;
+}
+.stat{
+border-radius:20px;
+padding:22px;
+transition:.2s;
+}
+.stat:hover{
+transform:translateY(-3px);
+box-shadow:0 15px 35px rgba(16,42,67,.12);
+}
+.stat strong{
+font-size:30px;
+font-weight:700;
+}
+.card{
+border-radius:20px;
+padding:22px;
+}
+.card-head{
+padding-bottom:12px;
+border-bottom:1px solid var(--line);
+}
+.btn{
+border-radius:12px;
+padding:11px 17px;
+}
+.table-wrap{
+border-radius:15px;
+}
+th{
+padding:15px 12px;
+}
+td{
+padding:13px 12px;
+}
+@media(max-width:620px){
+.stat{
+padding:15px;
+}
+.stat strong{
+font-size:22px;
+}
+.card{
+padding:15px;
+}
+  }
 </style></head>
 <body>
 <section id="login" class="login-screen"><div class="login-box"><div class="login-logo">৳</div><h2>বেতন ব্যবস্থাপনা</h2><p>আপনার প্রতিষ্ঠানের হিসাব ব্যবস্থাপনা</p><label for="password">অ্যাডমিন পাসওয়ার্ড</label><input id="password" type="password" placeholder="পাসওয়ার্ড লিখুন" onkeydown="if(event.key==='Enter')login()"><button class="btn green" onclick="login()">লগইন করুন</button><div id="error" class="error"></div><div class="notice">প্রাথমিক পাসওয়ার্ড: <b>123456</b><br>প্রথম লগইনের পর পাসওয়ার্ড পরিবর্তন করুন।</div></div></section>
