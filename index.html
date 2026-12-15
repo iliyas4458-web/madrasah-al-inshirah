@@ -75,7 +75,56 @@ font-size:22px;
 padding:15px;
 }
   }
-</style></head>
+
+/* Professional Sidebar */
+.dashboard-layout{
+  display:grid;
+  grid-template-columns:250px minmax(0,1fr);
+  gap:20px;
+  max-width:1500px;
+  margin:auto;
+  padding:20px;
+}
+.sidebar{
+  background:linear-gradient(180deg,#102a43,#173f5f);
+  color:white;
+  border-radius:18px;
+  padding:22px 15px;
+  min-height:600px;
+}
+.sidebar h3{
+  font-size:18px;
+  margin:0 0 22px;
+  padding:0 10px 15px;
+  border-bottom:1px solid #ffffff25;
+}
+.sidebar a{
+  display:block;
+  color:#d9e8f2;
+  text-decoration:none;
+  padding:12px 13px;
+  border-radius:10px;
+  margin:5px 0;
+  font-size:14px;
+}
+.sidebar a:hover,
+.sidebar a.active{
+  background:#ffffff20;
+  color:white;
+}
+.dashboard-content{
+  min-width:0;
+}
+@media(max-width:800px){
+  .dashboard-layout{
+    grid-template-columns:1fr;
+    padding:12px;
+  }
+  .sidebar{
+    min-height:auto;
+  }
+  }
+  </style></head>
 <body>
 <section id="login" class="login-screen"><div class="login-box"><div class="login-logo">৳</div><h2>বেতন ব্যবস্থাপনা</h2><p>আপনার প্রতিষ্ঠানের হিসাব ব্যবস্থাপনা</p><label for="password">অ্যাডমিন পাসওয়ার্ড</label><input id="password" type="password" placeholder="পাসওয়ার্ড লিখুন" onkeydown="if(event.key==='Enter')login()"><button class="btn green" onclick="login()">লগইন করুন</button><div id="error" class="error"></div><div class="notice">প্রাথমিক পাসওয়ার্ড: <b>123456</b><br>প্রথম লগইনের পর পাসওয়ার্ড পরিবর্তন করুন।</div></div></section>
 <div id="app" class="hidden">
