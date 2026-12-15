@@ -82,7 +82,33 @@ padding:15px;
 <header class="topbar"><div class="top-inner"><div class="brand"><div class="brand-mark">৳</div><div><h1 id="brandTitle">মাদ্রাসা আল ইনশিরাহ্</h1><p>প্রতিষ্ঠানের মাসিক বেতন ও খরচের হিসাব</p></div></div><div class="top-tag">● নিরাপদ অ্যাডমিন প্যানেল</div></div></header>
 <main class="wrap">
 <div class="toolbar"><div class="welcome"><h2>ড্যাশবোর্ড</h2><p>আপনার মাসিক হিসাব এক নজরে দেখুন</p></div><div class="filters no-print"><select id="year" onchange="render()"></select><select id="month" onchange="render()"></select><input class="institution-input" id="institution" placeholder="প্রতিষ্ঠানের নাম" onchange="saveInstitution()"></div></div>
-<div class="stats"><div class="stat income"><div class="stat-head"><span class="stat-icon">↗</span> এই মাসে মোট আদায়</div><strong id="paid">₹০</strong><small>নির্বাচিত মাসের জমা</small></div><div class="stat due"><div class="stat-head"><span class="stat-icon">◷</span> মোট বকেয়া</div><strong id="due">₹০</strong><small>নির্বাচিত মাসের বাকি</small></div><div class="stat expense"><div class="stat-head"><span class="stat-icon">↘</span> মোট খরচ</div><strong id="expenseTotal">₹০</strong><small>নির্বাচিত মাসের ব্যয়</small></div></div>
+<div class="stats">
+
+<div class="stat" style="--tint:#e8efff;--accent:#4263b5">
+<div class="stat-head"><span class="stat-icon">👨‍🎓</span> মোট শিক্ষার্থী</div>
+<strong id="totalStudents">০ জন</strong>
+<small>প্রতিষ্ঠানের মোট শিক্ষার্থী</small>
+</div>
+
+<div class="stat income">
+<div class="stat-head"><span class="stat-icon">↗</span> এই মাসে মোট আদায়</div>
+<strong id="paid">₹০</strong>
+<small>নির্বাচিত মাসের জমা</small>
+</div>
+
+<div class="stat due">
+<div class="stat-head"><span class="stat-icon">◷</span> মোট বকেয়া</div>
+<strong id="due">₹০</strong>
+<small>নির্বাচিত মাসের বাকি</small>
+</div>
+
+<div class="stat expense">
+<div class="stat-head"><span class="stat-icon">↘</span> মোট খরচ</div>
+<strong id="expenseTotal">₹০</strong>
+<small>নির্বাচিত মাসের ব্যয়</small>
+</div>
+
+</div>
 <div class="layout"><section>
 <div class="card no-print"><div class="card-head"><div><h3>নতুন শিক্ষার্থী যোগ করুন</h3><div class="sub">রোল, নাম, যোগাযোগ ও মাসিক বেতন লিখুন</div></div><span class="badge">শিক্ষার্থী</span></div><div class="grid4"><div class="input-wrap"><label for="roll">শিক্ষার্থীর রোল নম্বর</label><input id="roll" inputmode="numeric" placeholder="যেমন ১০১"></div><div class="input-wrap"><label for="name">শিক্ষার্থীর নাম</label><input id="name" placeholder="সম্পূর্ণ নাম"></div>
 <div class="input-wrap"><label for="guardian">অভিভাবকের নাম</label><input id="guardian" placeholder="পিতা/অভিভাবকের নাম"></div>
