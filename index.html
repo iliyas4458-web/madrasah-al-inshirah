@@ -97,8 +97,123 @@ function render(){let k=key(),paid=0,due=0,html='',y=Number(document.getElementB
 function addExpense(){let reason=document.getElementById('reason').value.trim(),amount=Number(document.getElementById('amount').value);if(!reason||amount<=0){alert('খরচের কারণ ও সঠিক টাকা লিখুন');return}let k=key();db.expenses[k]=db.expenses[k]||[];db.expenses[k].push({reason,amount});save();render();document.getElementById('reason').value='';document.getElementById('amount').value=''}
 function delExpense(i){let k=key();if(!confirm('এই খরচটি মুছে ফেলবেন?'))return;db.expenses[k].splice(i,1);save();render()}
 function changePassword(){let n=prompt('নতুন পাসওয়ার্ড দিন (কমপক্ষে ৬ অক্ষর)');if(!n||n.length<6){alert('কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দিন');return;}db.password=n;save();alert('পাসওয়ার্ড পরিবর্তন হয়েছে');}
-function backup(){let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='salary-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-function restore(){let f=document.getElementById('backupFile').files[0];if(!f){alert('প্রথমে ব্যাকআপ ফাইল বাছুন');return}let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!Array.isArray(x.students)||!x.expenses||typeof x.expenses!=='object'||!x.password)throw Error();if(!confirm('বর্তমান ডেটা বদলে ব্যাকআপের তথ্য ফিরিয়ে আনবেন?'))return;db=x;save();document.getElementById('institution').value=db.institution||'';alert('ব্যাকআপ সফলভাবে ফিরিয়ে আনা হয়েছে');render()}catch(e){alert('ব্যাকআপ ফাইলটি সঠিক নয়')}};r.readAsText(f)}
+function exportExcel(){
+if(typeof XLSX==='undefined'){
+alert('Excel লাইব্রেরি লোড হয়নি। ইন্টারনেট সংযোগ পরীক্ষা করুন।');
+return;
+}
+
+let wb=XLSX.utils.book_new();
+
+let students=db.students.map(s=>({
+'রোল':s.roll||'',
+'শিক্ষার্থীর নাম':s.name||'',
+'অভিভাবকের নাম':s.guardian||'',
+'ফোন':s.phone||'',
+'মাসিক বেতন':Number(s.fee||0)
+}));
+
+let payments=[];
+db.students.forEach(s=>{
+Object.entries(s.payments||{}).forEach(([k,v])=>{
+let [year,month]=k.split('-');
+payments.push({
+'রোল':s.roll||'',
+'শিক্ষার্থীর নাম':s.name||'',
+'বছর':year,
+'মাস':month,
+'জমার পরিমাণ':Number(v||0)
+});
+});
+});
+
+let expenses=[];
+Object.entries(db.expenses||{}).forEach(([k,list])=>{
+(list||[]).forEach(x=>{
+let [year,month]=k.split('-');
+expenses.push({
+'বছর':year,
+'মাস':month,
+'খরচের বিবরণ':x.reason||'',
+'টাকা':Number(x.amount||0)
+});
+});
+});
+
+XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(students),'শিক্ষার্থী তালিকা');
+XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(payments),'বেতন জমার হিসাব');
+XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(expenses),'খরচের হিসাব');
+
+XLSX.writeFile(wb,'Madrasah-Al-Inshirah-Backup.xlsx');
+alert('Excel ব্যাকআপ তৈরি হয়েছে');
+}
+
+function importExcel(input){
+let f=input.files[0];
+if(!f)return;
+
+if(typeof XLSX==='undefined'){
+alert('Excel লাইব্রেরি লোড হয়নি');
+return;
+}
+
+let reader=new FileReader();
+
+reader.onload=function(e){
+try{
+let wb=XLSX.read(e.target.result,{type:'array'});
+let studentSheet=wb.Sheets['শিক্ষার্থী তালিকা'];
+let paymentSheet=wb.Sheets['বেতন জমার হিসাব'];
+let expenseSheet=wb.Sheets['খরচের হিসাব'];
+
+if(!studentSheet||!paymentSheet||!expenseSheet)throw Error();
+
+let students=XLSX.utils.sheet_to_json(studentSheet).map(x=>({
+id:Date.now()+Math.random(),
+roll:String(x['রোল']||''),
+name:String(x['শিক্ষার্থীর নাম']||''),
+guardian:String(x['অভিভাবকের নাম']||''),
+phone:String(x['ফোন']||''),
+fee:Number(x['মাসিক বেতন']||0),
+payments:{}
+}));
+
+let payments=XLSX.utils.sheet_to_json(paymentSheet);
+payments.forEach(x=>{
+let s=students.find(y=>y.roll===String(x['রোল']||''));
+if(s){
+let k=Number(x['বছর'])+'-'+Number(x['মাস']);
+s.payments[k]=Number(s.payments[k]||0)+Number(x['জমার পরিমাণ']||0);
+}
+});
+
+let expenses={};
+XLSX.utils.sheet_to_json(expenseSheet).forEach(x=>{
+let k=Number(x['বছর'])+'-'+Number(x['মাস']);
+if(!expenses[k])expenses[k]=[];
+expenses[k].push({
+reason:String(x['খরচের বিবরণ']||''),
+amount:Number(x['টাকা']||0)
+});
+});
+
+if(!confirm('বর্তমান ডেটা বদলে Excel ব্যাকআপের তথ্য ফিরিয়ে আনবেন?'))return;
+
+db.students=students;
+db.expenses=expenses;
+save();
+document.getElementById('institution').value=db.institution||'';
+render();
+alert('Excel ব্যাকআপ সফলভাবে ফিরিয়ে আনা হয়েছে');
+
+}catch(err){
+alert('Excel ফাইলটি সঠিক নয় অথবা প্রয়োজনীয় Sheet নেই');
+}
+};
+
+reader.readAsArrayBuffer(f);
+input.value='';
+  }
 function saveInstitution(){db.institution=document.getElementById('institution').value;save();document.getElementById('brandTitle').textContent=db.institution||'মাদ্রাসা আল ইনশিরাহ্'}
 if('serviceWorker' in navigator && location.protocol!=='file:'){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
 </script></body></html>
