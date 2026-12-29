@@ -660,17 +660,29 @@ body.viewmode #viewBanner{display:block}
 <script>
 var Sync=(function(){
   var CFG='sm_sync_cfg', BLOB='sm_blob_id';
-  var DEF={code:'inshirah2026',fb:'https://madrasa-al-inshirah-7dda5-default-rtdb.asia-southeast1.firebasedatabase.app',key:'AIzaSyAhBCCvZD2KMpzCIZwBDUur-Mi5PECP5ys'};
+  var DEF={code:'inshirah00',fb:'https://madrasa-al-inshirah-7dda5-default-rtdb.asia-southeast1.firebasedatabase.app',key:'AIzaSyAhBCCvZD2KMpzCIZwBDUur-Mi5PECP5ys'};
   function cfg(){
     var raw=localStorage.getItem(CFG);
-    if(raw){try{var c=JSON.parse(raw);if(c&&c.code)return c}catch(e){}}
+    if(raw){
+      try{
+        var c=JSON.parse(raw);
+        if(c&&c.code){
+          var ch=false;
+          if(!c.fb){c.fb=DEF.fb;ch=true}
+          if(!c.key){c.key=DEF.key;ch=true}
+          if(ch)localStorage.setItem(CFG,JSON.stringify(c));
+          return c;
+        }
+      }catch(e){}
+    }
     if(localStorage.getItem('sm_sync_off')==='1')return {};
     return {code:DEF.code,fb:DEF.fb,key:DEF.key};
   }
   function msg(t,c){var m=document.getElementById('syncMsg');if(m){m.textContent=t;m.style.color=c||'#0f766e'}}
   function stamp(){db.updatedAt=Date.now()}
   function endpoint(c){
-    if(c.fb) return c.fb.replace(/\/$/,'')+'/madrasa_sync/'+encodeURIComponent(c.code)+'.json';
+    var base=c.fb||DEF.fb;
+    if(base) return base.replace(/\/$/,'')+'/madrasa_sync/'+encodeURIComponent(c.code)+'.json';
     return null;
   }
   function toBlob(cb){
@@ -714,20 +726,21 @@ var Sync=(function(){
     var r=normalize(remote);
     if(!r){if(!quiet)msg('ক্লাউডে ডাটা অসম্পূর্ণ — "এখনই আপলোড" চাপুন','#b91c1c');return}
     var localEmpty=(!Array.isArray(db.students)||db.students.length===0)&&Object.keys(db.expenses||{}).length===0;
-    if(localEmpty || (r.updatedAt||0) >= (db.updatedAt||0)){
+    var force=(role()==='view');
+    if(force || localEmpty || (r.updatedAt||0) >= (db.updatedAt||0)){
       db=r;
       try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}
       safeRender();
       var bt=document.getElementById('brandTitle'); if(bt)bt.textContent=db.institution||'মাদ্রাসা আল ইনশিরাহ্';
       if(!quiet)msg('ক্লাউড থেকে ডাটা নামানো হয়েছে ✔');
-    } else if(!quiet) msg('ক্লাউডে পুরোনো ডাটা আছে — আপলোড করুন');
+    } else if(!quiet) msg('ক্লাউডে নতুন ডাটা নেই');
   }
 
   var timer=null;
   function autoPush(){clearTimeout(timer);timer=setTimeout(function(){push(false)},2000)}
   function push(show){
     var c=cfg(); if(!c.code)return;
-    if(!c.fb){toBlob(function(e){if(show)msg(e?'ব্যর্থ: '+e.message:'আপলোড সম্পন্ন ✔',e?'#b91c1c':'#0f766e')});return}
+    if(!(c.fb||DEF.fb)){toBlob(function(e){if(show)msg(e?'ব্যর্থ: '+e.message:'আপলোড সম্পন্ন ✔',e?'#b91c1c':'#0f766e')});return}
     var body;
     try{body=JSON.stringify({v:2,t:Date.now(),s:JSON.stringify(db)})}catch(err){msg('ডাটা পাঠানো যাচ্ছে না: '+err.message,'#b91c1c');return}
     ensureToken(function(err,tok){
@@ -746,7 +759,7 @@ var Sync=(function(){
 
   function pull(show){
     var c=cfg();
-    if(!c.fb){fromBlob(function(e,d){if(e){if(show)msg(e.message,'#b91c1c');return}apply(d,false)});return}
+    if(!(c.fb||DEF.fb)){fromBlob(function(e,d){if(e){if(show)msg(e.message,'#b91c1c');return}apply(d,false)});return}
     fetch(endpoint(c)).then(function(r){return r.json()})
       .then(function(j){
         if(!j){if(show)msg('ক্লাউড খালি','#b91c1c');return}
@@ -764,10 +777,29 @@ var Sync=(function(){
     if(localStorage.getItem('sm_forceview')==='1')return 'view';
     var a=auth();return (a&&a.exp>Date.now())?'admin':'view';
   }
+  function openReadOnly(){
+    var l=document.getElementById('login'),a=document.getElementById('app');
+    if(l)l.classList.add('hidden');
+    if(a)a.classList.remove('hidden');
+    try{
+      if(!window.__ini){window.__ini=1;init();}
+      else safeRender();
+    }catch(e){}
+  }
+  window.openReadOnly=openReadOnly;
   function setMode(m){
-    if(m==='view'){localStorage.setItem('sm_forceview','1');msg('এই ডিভাইস এখন শুধু দেখার মোডে');applyRole();return}
+    if(m==='view'){
+      localStorage.setItem('sm_forceview','1');
+      msg('এই ডিভাইস এখন শুধু দেখার মোডে ✔');
+      applyRole();openReadOnly();
+      setTimeout(function(){pull(false)},300);
+      return;
+    }
     if(!(auth()&&auth().exp>Date.now())){msg('আগে অ্যাডমিন লগইন করুন','#b91c1c');return}
-    localStorage.removeItem('sm_forceview');msg('এই ডিভাইস এখন অ্যাডমিন');applyRole();
+    localStorage.removeItem('sm_forceview');msg('এই ডিভাইস এখন অ্যাডমিন');
+    var ap=document.getElementById('app'),lg=document.getElementById('login');
+    if(ap)ap.classList.add('hidden');if(lg)lg.classList.remove('hidden');
+    applyRole();
   }
   function saveAuth(a){if(a)localStorage.setItem(AUTH,JSON.stringify(a));else localStorage.removeItem(AUTH);applyRole()}
   function apiKey(){var c=cfg();return c.key||localStorage.getItem('sm_api_key')||''}
@@ -812,15 +844,20 @@ var Sync=(function(){
     var v=role()==='view';
     document.body.classList.toggle('viewmode',v);
     var rn=document.getElementById('roleNow');
-    if(rn)rn.textContent=v?'এখন: শুধু দেখা (লিখতে লগইন করুন)':'এখন: অ্যাডমিন — '+(auth()||{}).email;
+    if(rn)rn.textContent=(v?'এখন: শুধু দেখা (লিখতে লগইন করুন)':'এখন: অ্যাডমিন — '+(auth()||{}).email)+' | কোড: '+cfg().code;
     if(!v){document.querySelectorAll('button[data-hidden]').forEach(function(b){b.style.display='';b.removeAttribute('data-hidden')});document.querySelectorAll('input[data-lock]').forEach(function(e){e.disabled=false;e.removeAttribute('data-lock')});return}
     document.querySelectorAll('button').forEach(function(b){
       if(b.id==='syncFab'||b.closest('#syncBox'))return;
+      if(b.classList&&b.classList.contains('nav-item'))return;
+      if((b.getAttribute('onclick')||'').indexOf('showPage')>=0)return;
+      if((b.getAttribute('onclick')||'').indexOf('toggleSidebar')>=0)return;
+      if(b.classList&&b.classList.contains('mobile-menu-btn'))return;
       var sig=((b.getAttribute('onclick')||'')+' '+(b.textContent||'')).toLowerCase();
       if(/save|add|remove|delete|edit|import|upload|reset|toggle|pay|clear|submit/.test(sig)){b.style.display='none';b.setAttribute('data-hidden','1')}
     });
     document.querySelectorAll('input,select,textarea').forEach(function(e){
       if(e.closest('#syncBox'))return;
+      if(e.id==='year'||e.id==='month')return;
       e.disabled=true;e.setAttribute('data-lock','1');
     });
   }
@@ -855,6 +892,13 @@ var Sync=(function(){
     }
   });
   watchRole();
+  function autoView(){
+    try{
+      if(localStorage.getItem('sm_forceview')==='1'){openReadOnly();setTimeout(function(){pull(false)},600)}
+    }catch(e){}
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',autoView);
+  else autoView();
   return {on:on,off:off,push:push,pull:pull,close:close,auto:autoPush,login:login,logout:logout,setMode:setMode};
 })();
 var _oldSave=window.save||save;
