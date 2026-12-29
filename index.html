@@ -623,8 +623,12 @@ if('serviceWorker' in navigator&&location.protocol!=='file:'){window.addEventLis
 #syncBox input,#syncBox textarea{width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;margin:6px 0 10px;font-family:monospace}
 #syncBox button{border:none;border-radius:8px;padding:10px 12px;font-size:14px;margin:4px 4px 0 0;cursor:pointer}
 .sb1{background:#0f766e;color:#fff}.sb2{background:#e2e8f0;color:#102a43}.sb3{background:#b91c1c;color:#fff}
+body.viewmode #syncFab{background:#0f766e}
+#viewBanner{display:none;position:fixed;top:0;left:0;right:0;z-index:9998;background:#f59e0b;color:#102a43;text-align:center;font-size:12px;padding:4px 6px;font-weight:600}
+body.viewmode #viewBanner{display:block}
 #syncMsg{font-size:13px;margin-top:10px;color:#0f766e;min-height:18px}
 </style>
+<div id="viewBanner">শুধু দেখার মোড — পরিবর্তন করা যাবে না</div>
 <button id="syncFab" title="ক্লাউড সিঙ্ক">☁️</button>
 <div id="syncModal"><div id="syncBox">
   <h3>☁️ ক্লাউড সিঙ্ক</h3>
@@ -638,17 +642,30 @@ if('serviceWorker' in navigator&&location.protocol!=='file:'){window.addEventLis
   <button class="sb2" onclick="Sync.pull(true)">ক্লাউড থেকে নামান</button>
   <button class="sb3" onclick="Sync.off()">সিঙ্ক বন্ধ</button>
   <button class="sb2" style="float:right" onclick="Sync.close()">বন্ধ করুন</button>
+  <hr style="margin:14px 0;border:none;border-top:1px solid #e2e8f0">
+  <p style="margin:0 0 4px"><b>অ্যাডমিন লগইন</b> (শুধু লেখার জন্য লাগবে)</p>
+  <p id="roleNow" style="font-size:13px;margin:0 0 6px"></p>
+  <input id="admEmail" placeholder="অ্যাডমিন ইমেইল" autocomplete="username">
+  <input id="admPass" type="password" placeholder="পাসওয়ার্ড" autocomplete="current-password">
+  <input id="admKey" placeholder="Firebase Web API Key">
+  <button class="sb1" onclick="Sync.login()">লগইন</button>
+  <button class="sb3" onclick="Sync.logout()">লগআউট</button>
+  <div style="margin-top:10px;border-top:1px dashed #cbd5e1;padding-top:10px">
+    <p style="margin:0 0 6px"><b>এই ডিভাইসের মোড</b></p>
+    <button class="sb2" onclick="Sync.setMode('view')">শুধু দেখা করুন</button>
+    <button class="sb2" onclick="Sync.setMode('admin')">অ্যাডমিন করুন</button>
+  </div>
   <div id="syncMsg"></div>
 </div></div>
 <script>
 var Sync=(function(){
   var CFG='sm_sync_cfg', BLOB='sm_blob_id';
-  var DEF={code:'inshirah2026',fb:'https://madrasa-al-inshirah-7dda5-default-rtdb.asia-southeast1.firebasedatabase.app'};
+  var DEF={code:'inshirah2026',fb:'https://madrasa-al-inshirah-7dda5-default-rtdb.asia-southeast1.firebasedatabase.app',key:'AIzaSyAhBCCvZD2KMpzCIZwBDUur-Mi5PECP5ys'};
   function cfg(){
     var raw=localStorage.getItem(CFG);
     if(raw){try{var c=JSON.parse(raw);if(c&&c.code)return c}catch(e){}}
     if(localStorage.getItem('sm_sync_off')==='1')return {};
-    return {code:DEF.code,fb:DEF.fb};
+    return {code:DEF.code,fb:DEF.fb,key:DEF.key};
   }
   function msg(t,c){var m=document.getElementById('syncMsg');if(m){m.textContent=t;m.style.color=c||'#0f766e'}}
   function stamp(){db.updatedAt=Date.now()}
@@ -696,7 +713,8 @@ var Sync=(function(){
   function apply(remote,quiet){
     var r=normalize(remote);
     if(!r){if(!quiet)msg('ক্লাউডে ডাটা অসম্পূর্ণ — "এখনই আপলোড" চাপুন','#b91c1c');return}
-    if((r.updatedAt||0) >= (db.updatedAt||0)){
+    var localEmpty=(!Array.isArray(db.students)||db.students.length===0)&&Object.keys(db.expenses||{}).length===0;
+    if(localEmpty || (r.updatedAt||0) >= (db.updatedAt||0)){
       db=r;
       try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}
       safeRender();
@@ -712,16 +730,20 @@ var Sync=(function(){
     if(!c.fb){toBlob(function(e){if(show)msg(e?'ব্যর্থ: '+e.message:'আপলোড সম্পন্ন ✔',e?'#b91c1c':'#0f766e')});return}
     var body;
     try{body=JSON.stringify({v:2,t:Date.now(),s:JSON.stringify(db)})}catch(err){msg('ডাটা পাঠানো যাচ্ছে না: '+err.message,'#b91c1c');return}
-    fetch(endpoint(c),{method:'PUT',headers:{'Content-Type':'application/json; charset=utf-8'},body:body})
-      .then(function(r){
-        if(r.ok){if(show)msg('আপলোড সম্পন্ন ✔');return}
-        return r.text().then(function(txt){
-          var detail='';try{detail=JSON.parse(txt).error||''}catch(e){detail=txt||''}
-          msg('ব্যর্থ: HTTP '+r.status+(detail?' — '+detail.slice(0,120):''),'#b91c1c');
-        });
-      })
-      .catch(function(e){msg('ব্যর্থ: '+e.message,'#b91c1c')});
+    ensureToken(function(err,tok){
+      if(err){if(show)msg('লেখার জন্য অ্যাডমিন লগইন করুন — '+err.message,'#b91c1c');return}
+      fetch(endpoint(c)+'?auth='+encodeURIComponent(tok),{method:'PUT',headers:{'Content-Type':'application/json; charset=utf-8'},body:body})
+        .then(function(r){
+          if(r.ok){if(show)msg('আপলোড সম্পন্ন ✔');return}
+          return r.text().then(function(txt){
+            var detail='';try{detail=JSON.parse(txt).error||''}catch(e){detail=txt||''}
+            msg('ব্যর্থ: HTTP '+r.status+(detail?' — '+detail.slice(0,120):''),'#b91c1c');
+          });
+        })
+        .catch(function(e){msg('ব্যর্থ: '+e.message,'#b91c1c')});
+    });
   }
+
   function pull(show){
     var c=cfg();
     if(!c.fb){fromBlob(function(e,d){if(e){if(show)msg(e.message,'#b91c1c');return}apply(d,false)});return}
@@ -736,6 +758,73 @@ var Sync=(function(){
       })
       .catch(function(e){if(show)msg('ব্যর্থ: '+e.message,'#b91c1c')});
   }
+  var AUTH='sm_auth';
+  function auth(){try{return JSON.parse(localStorage.getItem(AUTH)||'null')}catch(e){return null}}
+  function role(){
+    if(localStorage.getItem('sm_forceview')==='1')return 'view';
+    var a=auth();return (a&&a.exp>Date.now())?'admin':'view';
+  }
+  function setMode(m){
+    if(m==='view'){localStorage.setItem('sm_forceview','1');msg('এই ডিভাইস এখন শুধু দেখার মোডে');applyRole();return}
+    if(!(auth()&&auth().exp>Date.now())){msg('আগে অ্যাডমিন লগইন করুন','#b91c1c');return}
+    localStorage.removeItem('sm_forceview');msg('এই ডিভাইস এখন অ্যাডমিন');applyRole();
+  }
+  function saveAuth(a){if(a)localStorage.setItem(AUTH,JSON.stringify(a));else localStorage.removeItem(AUTH);applyRole()}
+  function apiKey(){var c=cfg();return c.key||localStorage.getItem('sm_api_key')||''}
+  function ensureToken(cb){
+    var a=auth();
+    if(a&&a.exp>Date.now()+60000){cb(null,a.idToken);return}
+    if(!a||!a.refreshToken){cb(new Error('লগইন করুন'));return}
+    var k=apiKey();if(!k){cb(new Error('API Key দিন'));return}
+    fetch('https://securetoken.googleapis.com/v1/token?key='+encodeURIComponent(k),{
+      method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(a.refreshToken)
+    }).then(function(r){return r.json()}).then(function(j){
+      if(!j.id_token){cb(new Error('সেশন শেষ — আবার লগইন করুন'));return}
+      saveAuth({email:a.email,idToken:j.id_token,refreshToken:j.refresh_token,exp:Date.now()+Number(j.expires_in||3600)*1000});
+      cb(null,j.id_token);
+    }).catch(function(e){cb(e)});
+  }
+  function login(){
+    var em=(document.getElementById('admEmail').value||'').trim();
+    var pw=document.getElementById('admPass').value||'';
+    var k=(document.getElementById('admKey').value||'').trim()||apiKey();
+    if(!em||!pw){msg('ইমেইল ও পাসওয়ার্ড দিন','#b91c1c');return}
+    if(!k){msg('Firebase Web API Key দিন','#b91c1c');return}
+    localStorage.setItem('sm_api_key',k);
+    var c=cfg();c.key=k;localStorage.setItem('sm_sync_cfg',JSON.stringify(c));
+    msg('লগইন হচ্ছে…');
+    fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+encodeURIComponent(k),{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({email:em,password:pw,returnSecureToken:true})
+    }).then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j}})})
+      .then(function(o){
+        if(!o.ok||!o.j.idToken){msg('লগইন ব্যর্থ: '+((o.j&&o.j.error&&o.j.error.message)||'আবার চেষ্টা করুন'),'#b91c1c');return}
+        saveAuth({email:em,idToken:o.j.idToken,refreshToken:o.j.refreshToken,exp:Date.now()+Number(o.j.expiresIn||3600)*1000});
+        localStorage.removeItem('sm_forceview');
+        msg('অ্যাডমিন হিসেবে লগইন হয়েছে ✔');
+        document.getElementById('admPass').value='';
+        push(true);
+      }).catch(function(e){msg('ব্যর্থ: '+e.message,'#b91c1c')});
+  }
+  function logout(){saveAuth(null);localStorage.setItem('sm_forceview','1');msg('লগআউট হয়েছে — এখন শুধু দেখা যাবে');applyRole()}
+  function applyRole(){
+    var v=role()==='view';
+    document.body.classList.toggle('viewmode',v);
+    var rn=document.getElementById('roleNow');
+    if(rn)rn.textContent=v?'এখন: শুধু দেখা (লিখতে লগইন করুন)':'এখন: অ্যাডমিন — '+(auth()||{}).email;
+    if(!v){document.querySelectorAll('button[data-hidden]').forEach(function(b){b.style.display='';b.removeAttribute('data-hidden')});document.querySelectorAll('input[data-lock]').forEach(function(e){e.disabled=false;e.removeAttribute('data-lock')});return}
+    document.querySelectorAll('button').forEach(function(b){
+      if(b.id==='syncFab'||b.closest('#syncBox'))return;
+      var sig=((b.getAttribute('onclick')||'')+' '+(b.textContent||'')).toLowerCase();
+      if(/save|add|remove|delete|edit|import|upload|reset|toggle|pay|clear|submit/.test(sig)){b.style.display='none';b.setAttribute('data-hidden','1')}
+    });
+    document.querySelectorAll('input,select,textarea').forEach(function(e){
+      if(e.closest('#syncBox'))return;
+      e.disabled=true;e.setAttribute('data-lock','1');
+    });
+  }
+  function watchRole(){applyRole();setInterval(applyRole,2000);document.addEventListener('DOMContentLoaded',applyRole);}
   function on(){
     var code=(document.getElementById('syncCode').value||'').trim();
     var fb=(document.getElementById('syncFb').value||'').trim();
@@ -759,12 +848,17 @@ var Sync=(function(){
   document.addEventListener('DOMContentLoaded',function(){
     document.getElementById('syncFab').onclick=open;
     document.getElementById('syncModal').addEventListener('click',function(e){if(e.target.id==='syncModal')close()});
-    if(cfg().code){setTimeout(function(){pull(false)},1200)}
+    if(cfg().code){
+      [400,1500,4000].forEach(function(t){setTimeout(function(){pull(false)},t)});
+      document.addEventListener('visibilitychange',function(){if(!document.hidden)pull(false)});
+      window.addEventListener('focus',function(){pull(false)});
+    }
   });
-  return {on:on,off:off,push:push,pull:pull,close:close,auto:autoPush};
+  watchRole();
+  return {on:on,off:off,push:push,pull:pull,close:close,auto:autoPush,login:login,logout:logout,setMode:setMode};
 })();
 var _oldSave=window.save||save;
-window.save=function(){_oldSave.apply(null,arguments);if(window.Sync)Sync.auto()};
+window.save=function(){try{db.updatedAt=Date.now()}catch(e){}_oldSave.apply(null,arguments);if(window.Sync)Sync.auto()};
 </script>
 </body>
 </html>
