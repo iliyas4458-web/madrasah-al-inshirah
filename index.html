@@ -710,15 +710,30 @@ var Sync=(function(){
   function push(show){
     var c=cfg(); if(!c.code)return;
     if(!c.fb){toBlob(function(e){if(show)msg(e?'ব্যর্থ: '+e.message:'আপলোড সম্পন্ন ✔',e?'#b91c1c':'#0f766e')});return}
-    fetch(endpoint(c),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:c.code,data:db})})
-      .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);if(show)msg('আপলোড সম্পন্ন ✔')})
-      .catch(function(e){msg('ব্যর্থ: '+e.message+' (Firebase Rules চেক করুন)','#b91c1c')});
+    var body;
+    try{body=JSON.stringify({v:2,t:Date.now(),s:JSON.stringify(db)})}catch(err){msg('ডাটা পাঠানো যাচ্ছে না: '+err.message,'#b91c1c');return}
+    fetch(endpoint(c),{method:'PUT',headers:{'Content-Type':'application/json; charset=utf-8'},body:body})
+      .then(function(r){
+        if(r.ok){if(show)msg('আপলোড সম্পন্ন ✔');return}
+        return r.text().then(function(txt){
+          var detail='';try{detail=JSON.parse(txt).error||''}catch(e){detail=txt||''}
+          msg('ব্যর্থ: HTTP '+r.status+(detail?' — '+detail.slice(0,120):''),'#b91c1c');
+        });
+      })
+      .catch(function(e){msg('ব্যর্থ: '+e.message,'#b91c1c')});
   }
   function pull(show){
     var c=cfg();
     if(!c.fb){fromBlob(function(e,d){if(e){if(show)msg(e.message,'#b91c1c');return}apply(d,false)});return}
     fetch(endpoint(c)).then(function(r){return r.json()})
-      .then(function(j){if(!j){if(show)msg('ক্লাউড খালি','#b91c1c');return}apply(j.data!==undefined?j.data:j,false)})
+      .then(function(j){
+        if(!j){if(show)msg('ক্লাউড খালি','#b91c1c');return}
+        var d=j;
+        if(typeof j==='string'){try{d=JSON.parse(j)}catch(e){d=null}}
+        else if(j.s){try{d=JSON.parse(j.s)}catch(e){d=null}}
+        else if(j.data!==undefined){d=j.data}
+        apply(d,false);
+      })
       .catch(function(e){if(show)msg('ব্যর্থ: '+e.message,'#b91c1c')});
   }
   function on(){
