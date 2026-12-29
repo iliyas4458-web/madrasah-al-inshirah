@@ -612,5 +612,144 @@ function importExcel(input){
 function saveInstitution(){db.institution=document.getElementById('institution').value;save();document.getElementById('brandTitle').textContent=db.institution||'মাদ্রাসা আল ইনশিরাহ্'}
 if('serviceWorker' in navigator&&location.protocol!=='file:'){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}))}
 </script>
+
+<!-- ==== CLOUD SYNC (যোগ করা হয়েছে) ==== -->
+<style>
+#syncFab{position:fixed;right:16px;bottom:86px;z-index:9999;background:#0f766e;color:#fff;border:none;border-radius:50%;width:54px;height:54px;font-size:22px;box-shadow:0 6px 18px rgba(0,0,0,.3);cursor:pointer}
+#syncModal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;z-index:10000;align-items:center;justify-content:center;padding:16px}
+#syncBox{background:#fff;color:#102a43;border-radius:16px;max-width:420px;width:100%;padding:18px;max-height:88vh;overflow:auto;font-family:inherit}
+#syncBox h3{margin:0 0 8px;font-size:18px}
+#syncBox p{font-size:13px;line-height:1.7;margin:6px 0}
+#syncBox input,#syncBox textarea{width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;margin:6px 0 10px;font-family:monospace}
+#syncBox button{border:none;border-radius:8px;padding:10px 12px;font-size:14px;margin:4px 4px 0 0;cursor:pointer}
+.sb1{background:#0f766e;color:#fff}.sb2{background:#e2e8f0;color:#102a43}.sb3{background:#b91c1c;color:#fff}
+#syncMsg{font-size:13px;margin-top:10px;color:#0f766e;min-height:18px}
+</style>
+<button id="syncFab" title="ক্লাউড সিঙ্ক">☁️</button>
+<div id="syncModal"><div id="syncBox">
+  <h3>☁️ ক্লাউড সিঙ্ক</h3>
+  <p>একই কোড দুই মোবাইলে দিলে দুই জায়গায় একই ডাটা থাকবে।</p>
+  <p><b>সিঙ্ক কোড</b> (যেকোনো শব্দ/নম্বর, গোপন রাখুন):</p>
+  <input id="syncCode" placeholder="যেমন: madrasa2026">
+  <p><b>Firebase URL</b> (ঐচ্ছিক — নিজের ডাটাবেস থাকলে):</p>
+  <input id="syncFb" placeholder="https://xxxx-default-rtdb.firebaseio.com">
+  <button class="sb1" onclick="Sync.on()">সিঙ্ক চালু করুন</button>
+  <button class="sb2" onclick="Sync.push(true)">এখনই আপলোড</button>
+  <button class="sb2" onclick="Sync.pull(true)">ক্লাউড থেকে নামান</button>
+  <button class="sb3" onclick="Sync.off()">সিঙ্ক বন্ধ</button>
+  <button class="sb2" style="float:right" onclick="Sync.close()">বন্ধ করুন</button>
+  <div id="syncMsg"></div>
+</div></div>
+<script>
+var Sync=(function(){
+  var CFG='sm_sync_cfg', BLOB='sm_blob_id';
+  var DEF={code:'inshirah2026',fb:'https://madrasa-al-inshirah-7dda5-default-rtdb.asia-southeast1.firebasedatabase.app'};
+  function cfg(){
+    var raw=localStorage.getItem(CFG);
+    if(raw){try{var c=JSON.parse(raw);if(c&&c.code)return c}catch(e){}}
+    if(localStorage.getItem('sm_sync_off')==='1')return {};
+    return {code:DEF.code,fb:DEF.fb};
+  }
+  function msg(t,c){var m=document.getElementById('syncMsg');if(m){m.textContent=t;m.style.color=c||'#0f766e'}}
+  function stamp(){db.updatedAt=Date.now()}
+  function endpoint(c){
+    if(c.fb) return c.fb.replace(/\/$/,'')+'/madrasa_sync/'+encodeURIComponent(c.code)+'.json';
+    return null;
+  }
+  function toBlob(cb){
+    var c=cfg();
+    if(!c.code){cb(new Error('সিঙ্ক কোড নেই'));return}
+    if(c.fb){cb(null);return}
+    var id=localStorage.getItem(BLOB+'|'+c.code);
+    fetch('https://jsonblob.com/api/jsonBlob'+(id?'/'+id:''),{
+      method:id?'PUT':'POST',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body:JSON.stringify({code:c.code,data:db})
+    }).then(function(r){
+      if(!id){var loc=r.headers.get('Location')||r.headers.get('location');if(loc){id=loc.split('/').pop();localStorage.setItem(BLOB+'|'+c.code,id)}}
+      if(!r.ok&&r.status!==201)throw new Error('HTTP '+r.status);
+      cb(null);
+    }).catch(function(e){cb(e)});
+  }
+  function fromBlob(cb){
+    var c=cfg(), id=localStorage.getItem(BLOB+'|'+c.code);
+    if(c.fb){cb(null);return}
+    if(!id){cb(new Error('এই কোডে এখনো কোনো ডাটা আপলোড হয়নি'));return}
+    fetch('https://jsonblob.com/api/jsonBlob/'+id,{headers:{'Accept':'application/json'}})
+      .then(function(r){return r.json()}).then(function(j){cb(null,j&&j.data)}).catch(function(e){cb(e)});
+  }
+  function normalize(r){
+    if(!r||typeof r!=='object')return null;
+    if(!Array.isArray(r.students))return null;
+    if(!r.expenses||typeof r.expenses!=='object')r.expenses={};
+    if(!r.attendance||typeof r.attendance!=='object')r.attendance={};
+    if(typeof r.institution!=='string'||!r.institution)r.institution='মাদ্রাসা আল ইনশিরাহ্';
+    if(typeof r.password!=='string'||!r.password)r.password='123456';
+    return r;
+  }
+  function safeRender(){
+    try{if(typeof render==='function')render()}catch(e){}
+    try{if(typeof renderAttendance==='function')renderAttendance()}catch(e){}
+    try{if(typeof renderAttendanceReport==='function')renderAttendanceReport()}catch(e){}
+    try{if(typeof renderHomeStudents==='function')renderHomeStudents()}catch(e){}
+  }
+  function apply(remote,quiet){
+    var r=normalize(remote);
+    if(!r){if(!quiet)msg('ক্লাউডে ডাটা অসম্পূর্ণ — "এখনই আপলোড" চাপুন','#b91c1c');return}
+    if((r.updatedAt||0) >= (db.updatedAt||0)){
+      db=r;
+      try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}
+      safeRender();
+      var bt=document.getElementById('brandTitle'); if(bt)bt.textContent=db.institution||'মাদ্রাসা আল ইনশিরাহ্';
+      if(!quiet)msg('ক্লাউড থেকে ডাটা নামানো হয়েছে ✔');
+    } else if(!quiet) msg('ক্লাউডে পুরোনো ডাটা আছে — আপলোড করুন');
+  }
+
+  var timer=null;
+  function autoPush(){clearTimeout(timer);timer=setTimeout(function(){push(false)},2000)}
+  function push(show){
+    var c=cfg(); if(!c.code)return;
+    if(!c.fb){toBlob(function(e){if(show)msg(e?'ব্যর্থ: '+e.message:'আপলোড সম্পন্ন ✔',e?'#b91c1c':'#0f766e')});return}
+    fetch(endpoint(c),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:c.code,data:db})})
+      .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);if(show)msg('আপলোড সম্পন্ন ✔')})
+      .catch(function(e){msg('ব্যর্থ: '+e.message+' (Firebase Rules চেক করুন)','#b91c1c')});
+  }
+  function pull(show){
+    var c=cfg();
+    if(!c.fb){fromBlob(function(e,d){if(e){if(show)msg(e.message,'#b91c1c');return}apply(d,false)});return}
+    fetch(endpoint(c)).then(function(r){return r.json()})
+      .then(function(j){if(!j){if(show)msg('ক্লাউড খালি','#b91c1c');return}apply(j.data!==undefined?j.data:j,false)})
+      .catch(function(e){if(show)msg('ব্যর্থ: '+e.message,'#b91c1c')});
+  }
+  function on(){
+    var code=(document.getElementById('syncCode').value||'').trim();
+    var fb=(document.getElementById('syncFb').value||'').trim();
+    if(!code){msg('সিঙ্ক কোড দিন','#b91c1c');return}
+    localStorage.setItem(CFG,JSON.stringify({code:code,fb:fb}));
+    localStorage.removeItem('sm_sync_off');
+    localStorage.setItem('sm_sync_on','1');
+    stamp();localStorage.setItem(KEY,JSON.stringify(db));
+    msg('সিঙ্ক চালু হয়েছে — ডাটা আপলোড হচ্ছে…');
+    push(true); setTimeout(function(){pull(true)},2500);
+  }
+  function off(){localStorage.removeItem(CFG);localStorage.setItem('sm_sync_off','1');localStorage.setItem('sm_sync_on','0');msg('সিঙ্ক বন্ধ হয়েছে');}
+  function open(){
+    var c=cfg();
+    document.getElementById('syncCode').value=c.code||'';
+    document.getElementById('syncFb').value=c.fb||'';
+    document.getElementById('syncModal').style.display='flex';
+    msg(c.code?'সিঙ্ক চালু আছে: '+c.code:'সিঙ্ক বন্ধ আছে');
+  }
+  function close(){document.getElementById('syncModal').style.display='none'}
+  document.addEventListener('DOMContentLoaded',function(){
+    document.getElementById('syncFab').onclick=open;
+    document.getElementById('syncModal').addEventListener('click',function(e){if(e.target.id==='syncModal')close()});
+    if(cfg().code){setTimeout(function(){pull(false)},1200)}
+  });
+  return {on:on,off:off,push:push,pull:pull,close:close,auto:autoPush};
+})();
+var _oldSave=window.save||save;
+window.save=function(){_oldSave.apply(null,arguments);if(window.Sync)Sync.auto()};
+</script>
 </body>
 </html>
