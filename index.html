@@ -286,14 +286,15 @@ body{width:100%;max-width:100%;overflow-x:hidden}
     <div class="card-head"><div><h3>পূর্ণাঙ্গ হাজিরা রিপোর্ট</h3><div class="sub" id="attendanceReportLabel">সাপ্তাহিক, মাসিক ও বাৎসরিক হিসাব</div></div><span class="badge">হাজিরা বিশ্লেষণ</span></div>
     <div class="attendance-tools no-print" style="margin:12px 0">
      <label for="attendancePeriod">হিসাবের ধরন</label>
-     <select id="attendancePeriod" onchange="renderAttendanceReport()"><option value="week">সাপ্তাহিক</option><option value="month" selected>মাসিক</option><option value="year">বাৎসরিক</option></select>
+     <select id="attendancePeriod" onchange="renderAttendanceReport()"><option value="day">দৈনিক</option><option value="week">সাপ্তাহিক</option><option value="month" selected>মাসিক</option><option value="year">বাৎসরিক</option></select>
      <label for="attendanceReportDate">তারিখ / সপ্তাহ</label><input type="date" id="attendanceReportDate" onchange="renderAttendanceReport()">
      <label for="attendanceStudentFilter">শিক্ষার্থী</label><select id="attendanceStudentFilter" onchange="renderAttendanceReport()"><option value="all">সকল শিক্ষার্থী</option></select>
      <button class="btn gray small" onclick="exportAllAttendanceReport()">সকলের রিপোর্ট Excel</button>
     </div>
     <div class="sub" id="attendanceRangeLabel" style="margin:8px 0 12px"></div>
     <div class="report-grid">
-     <div class="report-box"><span>মোট উপস্থিতি</span><b id="reportPresent">০</b></div>
+     <div class="report-box"><span>মোট উপস্থিতির এন্ট্রি</span><b id="reportPresent">০</b></div>
+     <div class="report-box"><span>আলাদা উপস্থিত শিক্ষার্থী</span><b id="reportUniquePresent">০</b></div>
      <div class="report-box"><span>মোট অনুপস্থিতি</span><b id="reportAbsent">০</b></div>
      <div class="report-box"><span>মোট ছুটি</span><b id="reportLeave">০</b></div>
      <div class="report-box"><span>হাজিরা এন্ট্রি</span><b id="reportDays">০</b></div>
@@ -526,7 +527,9 @@ function attendancePeriodBounds(){
  let raw=document.getElementById('attendanceReportDate')?.value||localDateString(new Date());
  let d=new Date(raw+'T12:00:00');if(Number.isNaN(d.getTime()))d=new Date();
  let start,end,label;
- if(period==='week'){
+ if(period==='day'){
+  start=new Date(d.getFullYear(),d.getMonth(),d.getDate());end=new Date(start);label='দৈনিক হিসাব: '+localDateString(start);
+ }else if(period==='week'){
   start=new Date(d);let wd=(start.getDay()+6)%7;start.setDate(start.getDate()-wd);
   end=new Date(start);end.setDate(start.getDate()+6);
   label='সপ্তাহ: '+localDateString(start)+' থেকে '+localDateString(end);
@@ -541,26 +544,28 @@ function renderAttendanceReport(){
  let filter=document.getElementById('attendanceStudentFilter');
  if(filter && filter.options.length!==db.students.length+1)refreshAttendanceStudentFilter();
  let bounds=attendancePeriodBounds(),selected=document.getElementById('attendanceStudentFilter')?.value||'all';
- let allCounts={present:0,absent:0,leave:0,marked:0,dates:new Set()};
- let counts={};db.students.forEach(s=>counts[String(s.id)]={present:0,absent:0,leave:0,marked:0,dates:new Set()});
+ let allCounts={present:0,absent:0,leave:0,marked:0,dates:new Set(),presentStudents:new Set()};
+ let counts={};db.students.forEach(s=>counts[String(s.id)]={present:0,absent:0,leave:0,marked:0,dates:new Set(),presentStudents:new Set()});
  Object.entries(db.attendance||{}).sort(([a],[b])=>a.localeCompare(b)).forEach(([date,records])=>{
   if(date<bounds.startKey||date>bounds.endKey||db.attendanceHolidays?.[date])return;
   Object.entries(records||{}).forEach(([id,status])=>{
    let c=counts[id];if(!c||!['present','absent','leave'].includes(status))return;
-   c[status]++;c.marked++;c.dates.add(date);allCounts[status]++;allCounts.marked++;allCounts.dates.add(date);
+   c[status]++;c.marked++;c.dates.add(date);allCounts[status]++;allCounts.marked++;allCounts.dates.add(date);if(status==='present'){c.presentStudents.add(id);allCounts.presentStudents.add(id)}
   });
  });
- let selectedCounts=selected==='all'?allCounts:(counts[selected]||{present:0,absent:0,leave:0,marked:0,dates:new Set()});
+ Object.keys(db.attendanceHolidays||{}).forEach(date=>{if(date<bounds.startKey||date>bounds.endKey)return;db.students.forEach(s=>{let c=counts[String(s.id)];if(c)c.leave++});allCounts.leave+=db.students.length});
+ let selectedCounts=selected==='all'?allCounts:(counts[selected]||{present:0,absent:0,leave:0,marked:0,dates:new Set(),presentStudents:new Set()});
  let total=selectedCounts.present+selectedCounts.absent+selectedCounts.leave;
  let eligible=selectedCounts.present+selectedCounts.absent;
  let rate=eligible?Math.round(selectedCounts.present/eligible*100):0;
  document.getElementById('reportPresent').textContent=selectedCounts.present.toLocaleString('bn-BD');
+ document.getElementById('reportUniquePresent').textContent=selectedCounts.presentStudents.size.toLocaleString('bn-BD');
  document.getElementById('reportAbsent').textContent=selectedCounts.absent.toLocaleString('bn-BD');
  document.getElementById('reportLeave').textContent=selectedCounts.leave.toLocaleString('bn-BD');
  document.getElementById('reportDays').textContent=selectedCounts.dates.size.toLocaleString('bn-BD');
  document.getElementById('reportRate').textContent=rate.toLocaleString('bn-BD')+'%';
  document.getElementById('attendanceReportLabel').textContent=selected==='all'?'সকল শিক্ষার্থীর সম্মিলিত হাজিরার সারাংশ':'নির্বাচিত শিক্ষার্থীর ব্যক্তিগত হাজিরার সারাংশ';
- document.getElementById('attendanceRangeLabel').textContent=bounds.label+' · হিসাবকৃত মোট এন্ট্রি: '+total.toLocaleString('bn-BD');
+ document.getElementById('attendanceRangeLabel').textContent=bounds.label+' · হিসাবকৃত মোট এন্ট্রি: '+total.toLocaleString('bn-BD')+' · আলাদা উপস্থিত শিক্ষার্থী: '+selectedCounts.presentStudents.size.toLocaleString('bn-BD');
  let list=selected==='all'?db.students:db.students.filter(s=>String(s.id)===selected);
  document.getElementById('attendanceReport').innerHTML=list.map(s=>{
   let c=counts[String(s.id)]||{present:0,absent:0,leave:0,marked:0};let n=(c.present+c.absent)?Math.round(c.present/(c.present+c.absent)*100):0;
