@@ -302,6 +302,14 @@ body{width:100%;max-width:100%;overflow-x:hidden}
    </div>
 
    <div class="card page-section" data-section="salary">
+    <div class="card-head"><div><h3>বার্ষিক ও মাসিক বেতন আদায়</h3><div class="sub">নির্বাচিত বছরের প্রতিটি মাসের জমার সারাংশ</div></div><span class="badge" id="collectionYearLabel">বার্ষিক হিসাব</span></div>
+    <div class="report-grid" style="margin:12px 0 16px">
+     <div class="report-box" style="grid-column:span 2"><span>সারা বছরে মোট বেতন জমা</span><b id="annualCollectionTotal">₹০</b></div>
+    </div>
+    <div class="table-wrap"><table style="min-width:300px"><thead><tr><th>মাস</th><th>মোট বেতন জমা</th></tr></thead><tbody id="monthlyCollectionRows"></tbody><tfoot><tr><th>সর্বমোট</th><th id="monthlyCollectionGrandTotal">₹০</th></tr></tfoot></table></div>
+   </div>
+
+   <div class="card page-section" data-section="salary">
     <div class="card-head"><div><h3>মাসিক বেতন রেজিস্টার</h3><div class="sub" id="registerLabel">নির্বাচিত মাসের শিক্ষার্থীদের হিসাব</div></div><span class="badge" id="studentCount">০ জন</span></div>
     <div class="no-print" style="margin-bottom:14px"><input id="studentSearch" type="search" placeholder="🔍 নাম, রোল, অভিভাবক বা মোবাইল নম্বর দিয়ে খুঁজুন..." oninput="render()" style="width:100%;padding:13px;border-radius:12px"></div>
     <div class="table-wrap"><table><thead><tr><th>ক্রম</th><th>রোল নম্বর</th><th>শিক্ষার্থীর নাম</th><th>অভিভাবকের নাম</th><th>বেতন</th><th>জমা</th><th>বকেয়া</th><th>সর্বমোট জমা</th><th class="no-print">কাজ</th></tr></thead><tbody id="studentTable"></tbody><tfoot id="foot"></tfoot></table></div>
@@ -447,6 +455,13 @@ function render(){
  document.getElementById('studentTable').innerHTML=html||'<tr><td colspan="9" class="empty">এখনও কোনো শিক্ষার্থী যোগ করা হয়নি</td></tr>';
  document.getElementById('foot').innerHTML=`<tr><td colspan="5">সর্বমোট</td><td>${money(paid)}</td><td>${money(due)}</td><td></td><td></td></tr>`;
  document.getElementById('paid').textContent=money(paid);document.getElementById('due').textContent=money(due);
+ // নির্বাচিত বছরের মাসভিত্তিক ও বাৎসরিক বেতন আদায়
+ let monthlyCollection=months.map((_,i)=>db.students.reduce((sum,s)=>sum+Number(s.payments?.[y+'-'+i]||0),0));
+ let annualCollection=monthlyCollection.reduce((sum,value)=>sum+value,0);
+ document.getElementById('collectionYearLabel').textContent=y+' সাল';
+ document.getElementById('annualCollectionTotal').textContent=money(annualCollection);
+ document.getElementById('monthlyCollectionRows').innerHTML=months.map((month,i)=>`<tr><td>${month}</td><td class=\"amount-green\">${money(monthlyCollection[i])}</td></tr>`).join('');
+ document.getElementById('monthlyCollectionGrandTotal').textContent=money(annualCollection);
  let ex=db.expenses[k]||[],exp=ex.reduce((a,x)=>a+Number(x.amount||0),0);
  document.getElementById('expenseTotal').textContent=money(exp);
  document.getElementById('studentCount').textContent=filteredStudents.length.toLocaleString('bn-BD')+' জন';
