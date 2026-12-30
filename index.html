@@ -491,17 +491,19 @@ function renderAttendance(){
  let isHoliday=!!db.attendanceHolidays?.[date];
  let holidayBtn=document.getElementById('holidayBtn');
  if(holidayBtn)holidayBtn.textContent=isHoliday?'ছুটি বাতিল করুন':'আজ ছুটি ঘোষণা';
- document.getElementById('attendanceTable').innerHTML=isHoliday?'<tr><td colspan="4" class="empty" style="color:#b91c1c;font-weight:700">📢 '+safe(db.attendanceHolidays[date])+' — আজ মাদ্রাসা ছুটি। এই দিন হাজিরার হিসাব থেকে বাদ থাকবে।</td></tr>':db.students.length?db.students.map((s,i)=>{
-  let status=dayData[String(s.id)]||'';
-  return `<tr><td>${i+1}</td><td>${safe(s.roll||'—')}</td><td>${safe(s.name)}</td><td><select class="status-select no-print" id="att_${s.id}"><option value="" ${!status?'selected':''}>নির্বাচন করুন</option><option value="present" ${status==='present'?'selected':''}>উপস্থিত</option><option value="absent" ${status==='absent'?'selected':''}>অনুপস্থিত</option><option value="leave" ${status==='leave'?'selected':''}>ছুটি</option></select><span class="print-status">${status==='present'?'উপস্থিত':status==='absent'?'অনুপস্থিত':status==='leave'?'ছুটি':'—'}</span></td></tr>`
+ let rows=db.students.length?db.students.map((s,i)=>{
+  let status=isHoliday?'leave':(dayData[String(s.id)]||'');
+  let control=isHoliday?'<span class="badge" style="background:#fee2e2;color:#991b1b">ছুটি</span>':`<select class="status-select no-print" id="att_${s.id}"><option value="" ${!status?'selected':''}>নির্বাচন করুন</option><option value="present" ${status==='present'?'selected':''}>উপস্থিত</option><option value="absent" ${status==='absent'?'selected':''}>অনুপস্থিত</option><option value="leave" ${status==='leave'?'selected':''}>ছুটি</option></select>`;
+  return `<tr><td>${i+1}</td><td>${safe(s.roll||'—')}</td><td>${safe(s.name)}</td><td>${control}<span class="print-status">${isHoliday?'ছুটি':status==='present'?'উপস্থিত':status==='absent'?'অনুপস্থিত':status==='leave'?'ছুটি':'—'}</span></td></tr>`
  }).join(''):'<tr><td colspan="4" class="empty">আগে শিক্ষার্থী যোগ করুন</td></tr>';
+ document.getElementById('attendanceTable').innerHTML=(isHoliday?'<tr><td colspan="4" class="empty" style="color:#b91c1c;font-weight:700">📢 ছুটি — আজ মাদ্রাসা বন্ধ। এই দিন হাজিরার হিসাব থেকে বাদ থাকবে।</td></tr>':'')+rows;
  renderAttendanceReport()
 }
 function setAllAttendance(status){let date=document.getElementById('attendanceDate').value;if(db.attendanceHolidays?.[date]){alert('এই দিনটি ছুটি হিসেবে চিহ্নিত। আগে ছুটি বাতিল করুন।');return}db.students.forEach(s=>{let el=document.getElementById('att_'+s.id);if(el)el.value=status})}
 function setTodayHoliday(){
  let date=document.getElementById('attendanceDate').value;if(!date){alert('তারিখ নির্বাচন করুন');return}
- if(db.attendanceHolidays?.[date]){if(!confirm('এই দিনের ছুটি বাতিল করবেন?'))return;delete db.attendanceHolidays[date]}
- else{if(!confirm('নির্বাচিত দিনটি মাদ্রাসার ছুটি হিসেবে ঘোষণা করবেন?'))return;db.attendanceHolidays[date]='ছুটি';if(db.attendance[date])delete db.attendance[date]}
+ if(db.attendanceHolidays?.[date]){if(!confirm('এই দিনের ছুটি বাতিল করবেন?'))return;delete db.attendanceHolidays[date];delete db.attendance[date]}
+ else{if(!confirm('নির্বাচিত দিনটি মাদ্রাসার ছুটি হিসেবে ঘোষণা করবেন?'))return;db.attendanceHolidays[date]='ছুটি';db.attendance[date]={};db.students.forEach(s=>{db.attendance[date][String(s.id)]='leave'})}
  save();if(window.Sync&&Sync.auto)Sync.auto();renderAttendance();renderAttendanceReport();alert(db.attendanceHolidays[date]?'এই দিনটি ছুটি হিসেবে সংরক্ষণ হয়েছে।':'ছুটি বাতিল হয়েছে।');
 }
 function saveAttendance(){
