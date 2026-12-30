@@ -215,6 +215,7 @@ body{width:100%;max-width:100%;overflow-x:hidden}
   <input id="password" type="password" placeholder="পাসওয়ার্ড লিখুন" onkeydown="if(event.key==='Enter')login()">
   <button class="btn green" onclick="login()">লগইন করুন</button>
   <div id="error" class="error"></div>
+  <button class="btn soft" style="margin-top:10px" type="button" onclick="Guardian.open()">👨‍👩‍👧 অভিভাবক পোর্টাল</button>
   <div class="notice">প্রাথমিক পাসওয়ার্ড: <b>123456</b><br>প্রথম লগইনের পর পাসওয়ার্ড পরিবর্তন করুন।</div>
  </div>
 </section>
@@ -336,6 +337,20 @@ body{width:100%;max-width:100%;overflow-x:hidden}
 <script>
 const months=['জানুয়ারি','ফেব্রুয়ারি','মার্চ','এপ্রিল','মে','জুন','জুলাই','আগস্ট','সেপ্টেম্বর','অক্টোবর','নভেম্বর','ডিসেম্বর'];
 const KEY='salary_manager_2030';
+// Recovery guard: preserve the largest valid local student list before any cloud sync.
+const RECOVERY_KEY='sm_recovery_snapshot_v1';
+function preserveLocalSnapshot(){
+ try{
+  var raw=localStorage.getItem(KEY); if(!raw)return;
+  var current=JSON.parse(raw); if(!current||!Array.isArray(current.students)||!current.students.length)return;
+  var prior=null; try{prior=JSON.parse(localStorage.getItem(RECOVERY_KEY)||'null')}catch(e){}
+  var priorCount=prior&&prior.data&&Array.isArray(prior.data.students)?prior.data.students.length:0;
+  if(current.students.length>priorCount){
+   localStorage.setItem(RECOVERY_KEY,JSON.stringify({savedAt:new Date().toISOString(),studentCount:current.students.length,data:current}));
+  }
+ }catch(e){console.warn('Recovery snapshot could not be saved',e)}
+}
+preserveLocalSnapshot();
 let db;
 try{db=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){db=null}
 db=db&&Array.isArray(db.students)&&db.expenses&&typeof db.expenses==='object'?db:{password:'123456',students:[],expenses:{},institution:'মাদ্রাসা আল ইনশিরাহ্'};
@@ -640,6 +655,11 @@ body.viewmode #viewBanner{display:block}
   <button class="sb1" onclick="Sync.on()">সিঙ্ক চালু করুন</button>
   <button class="sb2" onclick="Sync.push(true)">এখনই আপলোড</button>
   <button class="sb2" onclick="Sync.pull(true)">ক্লাউড থেকে নামান</button>
+  <hr style="margin:12px 0;border:none;border-top:1px dashed #cbd5e1">
+  <p><b>🛟 ডেটা রিকভারি সুরক্ষা</b></p>
+  <p id="recoveryInfo">এই ডিভাইসের সংরক্ষিত শিক্ষার্থী সংখ্যা পরীক্ষা করুন।</p>
+  <button class="sb1" onclick="Sync.recoveryDownload()">রিকভারি কপি ডাউনলোড</button>
+  <button class="sb2" onclick="Sync.recoveryRestore()">রিকভারি কপি থেকে ফিরিয়ে আনুন</button>
   <button class="sb3" onclick="Sync.off()">সিঙ্ক বন্ধ</button>
   <button class="sb2" style="float:right" onclick="Sync.close()">বন্ধ করুন</button>
   <hr style="margin:14px 0;border:none;border-top:1px solid #e2e8f0">
@@ -724,7 +744,15 @@ var Sync=(function(){
   }
   function apply(remote,quiet){
     var r=normalize(remote);
-    if(!r){if(!quiet)msg('ক্লাউডে ডাটা অসম্পূর্ণ — "এখনই আপলোড" চাপুন','#b91c1c');return}
+    if(!r){if(!quiet)msg('ক্লাউডে ডাটা অসম্পূর্ণ — ডেটা পরিবর্তন করা হয়নি','#b91c1c');return}
+    // Keep a recovery copy before considering any remote replacement.
+    try{preserveLocalSnapshot()}catch(e){}
+    var localCount=Array.isArray(db.students)?db.students.length:0;
+    var remoteCount=Array.isArray(r.students)?r.students.length:0;
+    if(localCount>0 && remoteCount<localCount){
+      if(!quiet)msg('সতর্কতা: মোবাইলে '+localCount+' জন, ক্লাউডে '+remoteCount+' জন। কম ডেটা দিয়ে মোবাইলের তালিকা প্রতিস্থাপন করা হয়নি।','#b91c1c');
+      return;
+    }
     var localEmpty=(!Array.isArray(db.students)||db.students.length===0)&&Object.keys(db.expenses||{}).length===0;
     var force=(role()==='view');
     if(force || localEmpty || (r.updatedAt||0) >= (db.updatedAt||0)){
@@ -736,6 +764,33 @@ var Sync=(function(){
     } else if(!quiet) msg('ক্লাউডে নতুন ডাটা নেই');
   }
 
+  function recoveryRecord(){try{return JSON.parse(localStorage.getItem(RECOVERY_KEY)||'null')}catch(e){return null}}
+  function recoveryInfo(){
+    var rec=recoveryRecord(), n=rec&&rec.data&&Array.isArray(rec.data.students)?rec.data.students.length:0;
+    var el=document.getElementById('recoveryInfo');
+    if(el)el.textContent=n?'রিকভারি কপিতে '+n+' জন শিক্ষার্থীর তথ্য আছে। সংরক্ষণের সময়: '+(rec.savedAt||'অজানা'):'এখনও কোনো পুরোনো রিকভারি কপি পাওয়া যায়নি।';
+    return n;
+  }
+  function recoveryDownload(){
+    try{
+      preserveLocalSnapshot();
+      var rec=recoveryRecord();
+      var pack={createdAt:new Date().toISOString(),currentDatabase:db,recoverySnapshot:rec,localStorageKeys:Object.keys(localStorage).filter(function(k){return /salary_manager_2030|sm_sync|sm_blob|sm_auth|sm_recovery/i.test(k)}).reduce(function(o,k){o[k]=localStorage.getItem(k);return o},{})};
+      var blob=new Blob([JSON.stringify(pack,null,2)],{type:'application/json'});
+      var url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='madrasa-recovery-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},1000);
+      msg('রিকভারি কপি ডাউনলোড শুরু হয়েছে। ফাইলটি নিরাপদে রাখুন।');recoveryInfo();
+    }catch(e){msg('রিকভারি কপি তৈরি হয়নি: '+e.message,'#b91c1c')}
+  }
+  function recoveryRestore(){
+    var rec=recoveryRecord();
+    if(!rec||!rec.data||!Array.isArray(rec.data.students)){msg('এই মোবাইলে কোনো রিকভারি কপি নেই।','#b91c1c');return}
+    if(!confirm('রিকভারি কপিতে '+rec.data.students.length+' জন শিক্ষার্থী আছে। বর্তমান ডেটার আগে একটি কপি রেখে এই রিকভারি ডেটা ফিরিয়ে আনবেন?'))return;
+    try{
+      localStorage.setItem('sm_recovery_before_restore_'+Date.now(),JSON.stringify(db));
+      db=normalize(rec.data);localStorage.setItem(KEY,JSON.stringify(db));safeRender();
+      msg('রিকভারি কপি ফিরিয়ে আনা হয়েছে। এখনই ক্লাউডে আপলোড করবেন না।');
+    }catch(e){msg('ফিরিয়ে আনা যায়নি: '+e.message,'#b91c1c')}
+  }
   var timer=null;
   function autoPush(){clearTimeout(timer);timer=setTimeout(function(){push(false)},2000)}
   function push(show){
@@ -747,7 +802,7 @@ var Sync=(function(){
       if(err){if(show)msg('লেখার জন্য অ্যাডমিন লগইন করুন — '+err.message,'#b91c1c');return}
       fetch(endpoint(c)+'?auth='+encodeURIComponent(tok),{method:'PUT',headers:{'Content-Type':'application/json; charset=utf-8'},body:body})
         .then(function(r){
-          if(r.ok){if(show)msg('আপলোড সম্পন্ন ✔');return}
+          if(r.ok){if(show)msg('আপলোড সম্পন্ন ✔');if(window.publishGuardianRecords){window.publishGuardianRecords(db,tok).catch(function(e){console.warn('Guardian sync:',e)})}return}
           return r.text().then(function(txt){
             var detail='';try{detail=JSON.parse(txt).error||''}catch(e){detail=txt||''}
             msg('ব্যর্থ: HTTP '+r.status+(detail?' — '+detail.slice(0,120):''),'#b91c1c');
@@ -760,16 +815,19 @@ var Sync=(function(){
   function pull(show){
     var c=cfg();
     if(!(c.fb||DEF.fb)){fromBlob(function(e,d){if(e){if(show)msg(e.message,'#b91c1c');return}apply(d,false)});return}
-    fetch(endpoint(c)).then(function(r){return r.json()})
-      .then(function(j){
-        if(!j){if(show)msg('ক্লাউড খালি','#b91c1c');return}
-        var d=j;
-        if(typeof j==='string'){try{d=JSON.parse(j)}catch(e){d=null}}
-        else if(j.s){try{d=JSON.parse(j.s)}catch(e){d=null}}
-        else if(j.data!==undefined){d=j.data}
-        apply(d,false);
-      })
-      .catch(function(e){if(show)msg('ব্যর্থ: '+e.message,'#b91c1c')});
+    ensureToken(function(authErr,tok){
+      if(authErr){if(show)msg('ক্লাউড থেকে ডাটা নামাতে অ্যাডমিন লগইন করুন — '+authErr.message,'#b91c1c');return}
+      fetch(endpoint(c)+'?auth='+encodeURIComponent(tok)).then(function(r){return r.json()})
+        .then(function(j){
+          if(!j){if(show)msg('ক্লাউড খালি','#b91c1c');return}
+          var d=j;
+          if(typeof j==='string'){try{d=JSON.parse(j)}catch(e){d=null}}
+          else if(j.s){try{d=JSON.parse(j.s)}catch(e){d=null}}
+          else if(j.data!==undefined){d=j.data}
+          apply(d,false);
+        })
+        .catch(function(e){if(show)msg('ব্যর্থ: '+e.message,'#b91c1c')});
+    });
   }
   var AUTH='sm_auth';
   function auth(){try{return JSON.parse(localStorage.getItem(AUTH)||'null')}catch(e){return null}}
@@ -879,7 +937,7 @@ var Sync=(function(){
     document.getElementById('syncCode').value=c.code||'';
     document.getElementById('syncFb').value=c.fb||'';
     document.getElementById('syncModal').style.display='flex';
-    msg(c.code?'সিঙ্ক চালু আছে: '+c.code:'সিঙ্ক বন্ধ আছে');
+    msg(c.code?'সিঙ্ক চালু আছে: '+c.code:'সিঙ্ক বন্ধ আছে');recoveryInfo();
   }
   function close(){document.getElementById('syncModal').style.display='none'}
   document.addEventListener('DOMContentLoaded',function(){
@@ -899,10 +957,63 @@ var Sync=(function(){
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',autoView);
   else autoView();
-  return {on:on,off:off,push:push,pull:pull,close:close,auto:autoPush,login:login,logout:logout,setMode:setMode};
+  return {on:on,off:off,push:push,pull:pull,close:close,auto:autoPush,login:login,logout:logout,setMode:setMode,recoveryDownload:recoveryDownload,recoveryRestore:recoveryRestore};
 })();
 var _oldSave=window.save||save;
-window.save=function(){try{db.updatedAt=Date.now()}catch(e){}_oldSave.apply(null,arguments);if(window.Sync)Sync.auto()};
+window.save=function(){try{db.updatedAt=Date.now();preserveLocalSnapshot()}catch(e){}_oldSave.apply(null,arguments);if(window.Sync)Sync.auto()};
 </script>
+
+<!-- Guardian Portal: Firebase Phone OTP + per-phone protected Realtime Database projection -->
+<style>
+#guardianModal{position:fixed;inset:0;z-index:12000;background:#f3f7fa;display:none;overflow:auto;padding:18px}
+#guardianWrap{max-width:760px;margin:20px auto;background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:20px;box-shadow:0 10px 35px #102a4318;color:#102a43}
+#guardianWrap h2{margin:0 0 6px}#guardianWrap input{width:100%;margin:6px 0 10px;box-sizing:border-box}
+.gcard{border:1px solid #e2e8f0;border-radius:13px;padding:14px;margin:12px 0}.gstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.gstat{background:#f3f7fa;border-radius:10px;padding:10px}.gstat b{display:block;font-size:19px}.gmuted{font-size:12px;color:#64748b}.gtable{overflow:auto}.gtable table{white-space:nowrap}.gclose{float:right;background:#e2e8f0;color:#102a43}
+@media(max-width:560px){#guardianWrap{padding:14px;margin:0}.gstats{grid-template-columns:1fr 1fr}}
+</style>
+<div id="guardianModal" aria-hidden="true"><div id="guardianWrap">
+ <button class="btn gclose" onclick="Guardian.close()">বন্ধ করুন ✕</button>
+ <h2>অভিভাবক পোর্টাল</h2><p class="gmuted">মোবাইল নম্বর যাচাই করে নিজের সন্তানের তথ্য দেখুন।</p>
+ <div id="guardianLogin" class="gcard">
+  <label>ভারতীয় মোবাইল নম্বর</label><input id="guardianPhone" type="tel" inputmode="numeric" placeholder="১০ সংখ্যার মোবাইল নম্বর">
+  <div id="guardianRecaptcha"></div>
+  <button class="btn green" onclick="Guardian.sendOtp()">SMS OTP পাঠান</button>
+  <div id="guardianOtpArea" class="hidden"><label>SMS OTP</label><input id="guardianOtp" inputmode="numeric" autocomplete="one-time-code" placeholder="৬ সংখ্যার OTP"><button class="btn" onclick="Guardian.verifyOtp()">যাচাই করে প্রবেশ করুন</button></div>
+  <p id="guardianMsg" class="error"></p>
+ </div>
+ <div id="guardianData" class="hidden"></div>
+ <div id="guardianCaptchaError" class="gmuted"></div>
+</div></div>
+<script type="module">
+import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+import { getAuth, RecaptchaVerifier, signInWithPhoneNumber, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+const guardianFirebaseConfig={
+ apiKey:'AIzaSyAhBCCvZD2KMpzCIZwBDUur-Mi5PECP5ys',
+ authDomain:'madrasa-al-inshirah-7dda5.firebaseapp.com',
+ databaseURL:'https://madrasa-al-inshirah-7dda5-default-rtdb.asia-southeast1.firebasedatabase.app',
+ projectId:'madrasa-al-inshirah-7dda5',
+ storageBucket:'madrasa-al-inshirah-7dda5.firebasestorage.app',
+ messagingSenderId:'387850043881',
+ appId:'1:387850043881:web:5be90f8d71e0def90c8b78',
+ measurementId:'G-RHK2TQ0LYT'
+};
+const gApp=getApps().find(a=>a.name==='guardianPortal')||initializeApp(guardianFirebaseConfig,'guardianPortal');
+const gAuth=getAuth(gApp);let gVerifier=null,gConfirmation=null;
+const gEl=id=>document.getElementById(id);
+function gPhone10(v){let n=String(v||'').replace(/\D/g,'');if(n.startsWith('91')&&n.length===12)n=n.slice(2);if(n.startsWith('0')&&n.length===11)n=n.slice(1);return n.length===10?n:''}
+function gEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function gMoney(v){return '₹'+Number(v||0).toLocaleString('en-IN')}
+function gMonthLabel(k){let a=String(k).split('-');let m=Number(a[1]);return (['','জানুয়ারি','ফেব্রুয়ারি','মার্চ','এপ্রিল','মে','জুন','জুলাই','আগস্ট','সেপ্টেম্বর','অক্টোবর','নভেম্বর','ডিসেম্বর'][m]||a[1])+' '+a[0]}
+function gMsg(t,bad=false){gEl('guardianMsg').textContent=t;gEl('guardianMsg').style.color=bad?'#b91c1c':'#0f766e'}
+function gInitCaptcha(){if(gVerifier)return;gVerifier=new RecaptchaVerifier(gAuth,'guardianRecaptcha',{size:'normal',callback:()=>{},'expired-callback':()=>{gMsg('reCAPTCHA-এর মেয়াদ শেষ হয়েছে। আবার চেষ্টা করুন।',true)}})}
+async function gSend(){let n=gPhone10(gEl('guardianPhone').value);if(!n){gMsg('সঠিক ১০ সংখ্যার ভারতীয় মোবাইল নম্বর দিন।',true);return}try{gMsg('reCAPTCHA যাচাই হচ্ছে…');gInitCaptcha();await gVerifier.render();gConfirmation=await signInWithPhoneNumber(gAuth,'+91'+n,gVerifier);gEl('guardianOtpArea').classList.remove('hidden');gMsg('OTP পাঠানো হয়েছে। SMS দেখে কোড লিখুন।')}catch(e){gMsg('OTP পাঠানো যায়নি: '+(e.message||e),true);try{if(gVerifier){await gVerifier.clear();gVerifier=null}}catch(_){}}}
+async function gVerify(){let code=(gEl('guardianOtp').value||'').trim();if(!gConfirmation||!/^\d{6}$/.test(code)){gMsg('৬ সংখ্যার OTP লিখুন।',true);return}try{await gConfirmation.confirm(code);gMsg('মোবাইল নম্বর যাচাই হয়েছে। তথ্য আনা হচ্ছে…')}catch(e){gMsg('OTP সঠিক নয় বা মেয়াদ শেষ হয়েছে।',true)}}
+async function gLoad(user){try{let n=gPhone10(user.phoneNumber);if(!n)throw new Error('যাচাইকৃত নম্বরটি ভারতীয় ১০ সংখ্যার নম্বর নয়।');let token=await user.getIdToken(true);let url=guardianFirebaseConfig.databaseURL+'/guardian_portal/'+n+'.json?auth='+encodeURIComponent(token);let r=await fetch(url);let data=await r.json();if(!r.ok)throw new Error(data?.error||('HTTP '+r.status));if(!data||!Array.isArray(data.students)||!data.students.length)throw new Error('এই নম্বরের সঙ্গে কোনো শিক্ষার্থীর তথ্য পাওয়া যায়নি। মাদ্রাসার অ্যাডমিনকে আপনার নম্বর যাচাই করতে বলুন।');gEl('guardianLogin').classList.add('hidden');gEl('guardianData').classList.remove('hidden');gRender(data.students)}catch(e){gMsg(e.message||'তথ্য আনা যায়নি।',true);gEl('guardianLogin').classList.remove('hidden')}}
+function gRender(students){let html='<h3>আপনার সন্তানের তথ্য</h3><p class="gmuted">শুধুমাত্র দেখার সুবিধা — কোনো তথ্য পরিবর্তন করা যাবে না।</p>';students.forEach(s=>{let fee=Number(s.fee||0),pays=s.payments||{},now=new Date(),key=now.getFullYear()+'-'+now.getMonth(),paid=Number(pays[key]||0),due=Math.max(0,fee-paid),att=s.attendance||{},dates=Object.keys(att).sort().reverse();let counts={present:0,absent:0,leave:0},periods={weekly:{present:0,absent:0,leave:0},monthly:{present:0,absent:0,leave:0},yearly:{present:0,absent:0,leave:0}};let today=new Date(),weekStart=new Date(today);weekStart.setDate(today.getDate()-((today.getDay()+6)%7));weekStart.setHours(0,0,0,0);dates.forEach(d=>{let st=att[d],dt=new Date(d+'T00:00:00');if(counts[st]!==undefined)counts[st]++;if(periods.yearly[st]!==undefined&&dt.getFullYear()===today.getFullYear())periods.yearly[st]++;if(periods.monthly[st]!==undefined&&dt.getFullYear()===today.getFullYear()&&dt.getMonth()===today.getMonth())periods.monthly[st]++;if(periods.weekly[st]!==undefined&&dt>=weekStart&&dt<=today)periods.weekly[st]++});let paymentRows=Object.keys(pays).sort().reverse().map(k=>'<tr><td>'+gEsc(gMonthLabel(k))+'</td><td>'+gMoney(pays[k])+'</td></tr>').join('')||'<tr><td colspan="2">কোনো জমার তথ্য নেই</td></tr>';let attendanceRows=dates.map(d=>'<tr><td>'+gEsc(d)+'</td><td>'+({present:'উপস্থিত',absent:'অনুপস্থিত',leave:'ছুটি'}[att[d]]||gEsc(att[d]))+'</td></tr>').join('')||'<tr><td colspan="2">কোনো হাজিরার তথ্য নেই</td></tr>';html+='<section class="gcard"><h3>'+gEsc(s.name||'শিক্ষার্থী')+'</h3><p class="gmuted">রোল: '+gEsc(s.roll||'—')+' · অভিভাবক: '+gEsc(s.guardian||'—')+'</p><div class="gstats"><div class="gstat"><span class="gmuted">মাসিক বেতন</span><b>'+gMoney(fee)+'</b></div><div class="gstat"><span class="gmuted">এই মাসে জমা</span><b>'+gMoney(paid)+'</b></div><div class="gstat"><span class="gmuted">এই মাসের বকেয়া</span><b>'+gMoney(due)+'</b></div></div><h4>বেতন জমার হিসাব</h4><div class="gtable"><table><thead><tr><th>মাস</th><th>জমা</th></tr></thead><tbody>'+paymentRows+'</tbody></table></div><h4>হাজিরার সারাংশ</h4><div class="gstats"><div class="gstat"><span class="gmuted">উপস্থিত</span><b>'+counts.present+'</b></div><div class="gstat"><span class="gmuted">অনুপস্থিত</span><b>'+counts.absent+'</b></div><div class="gstat"><span class="gmuted">ছুটি</span><b>'+counts.leave+'</b></div></div><h4>সাপ্তাহিক, মাসিক ও বাৎসরিক হাজিরা</h4><div class="gstats"><div class="gstat"><span class="gmuted">এই সপ্তাহে উপস্থিত</span><b>'+periods.weekly.present+'</b><span class="gmuted">অনুপস্থিত '+periods.weekly.absent+' · ছুটি '+periods.weekly.leave+'</span></div><div class="gstat"><span class="gmuted">এই মাসে উপস্থিত</span><b>'+periods.monthly.present+'</b><span class="gmuted">অনুপস্থিত '+periods.monthly.absent+' · ছুটি '+periods.monthly.leave+'</span></div><div class="gstat"><span class="gmuted">এই বছরে উপস্থিত</span><b>'+periods.yearly.present+'</b><span class="gmuted">অনুপস্থিত '+periods.yearly.absent+' · ছুটি '+periods.yearly.leave+'</span></div></div><h4>দৈনিক হাজিরা</h4><div class="gtable"><table><thead><tr><th>তারিখ</th><th>অবস্থা</th></tr></thead><tbody>'+attendanceRows+'</tbody></table></div></section>'});gEl('guardianData').innerHTML=html+'<button class="btn red" onclick="Guardian.logout()">লগআউট</button>'}
+window.publishGuardianRecords=async function(database,token){if(!database||!Array.isArray(database.students)||!token)return;let grouped={};database.students.forEach(s=>{let n=gPhone10(s.phone);if(!n)return;let attendance={};Object.entries(database.attendance||{}).forEach(([date,byStudent])=>{let status=byStudent&&byStudent[String(s.id)];if(status)attendance[date]=status});(grouped[n]||(grouped[n]=[])).push({id:s.id,roll:s.roll||'',name:s.name||'',guardian:s.guardian||'',fee:Number(s.fee||0),payments:s.payments||{},attendance})});let jobs=Object.entries(grouped).map(([n,students])=>fetch(guardianFirebaseConfig.databaseURL+'/guardian_portal/'+n+'.json?auth='+encodeURIComponent(token),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({students,updatedAt:Date.now()})}));let results=await Promise.allSettled(jobs);let failed=results.filter(x=>x.status==='rejected').length;if(failed)console.warn('Guardian projection publish failed',failed);else console.info('Guardian records published',results.length)};
+window.Guardian={open(){gEl('guardianModal').style.display='block';gEl('guardianModal').setAttribute('aria-hidden','false');gInitCaptcha()},close(){gEl('guardianModal').style.display='none';gEl('guardianModal').setAttribute('aria-hidden','true')},sendOtp:gSend,verifyOtp:gVerify,async logout(){await signOut(gAuth);gEl('guardianData').classList.add('hidden');gEl('guardianData').innerHTML='';gEl('guardianLogin').classList.remove('hidden');gEl('guardianOtpArea').classList.add('hidden');gMsg('লগআউট হয়েছে।')}};
+onAuthStateChanged(gAuth,user=>{if(user&&gEl('guardianModal').style.display==='block')gLoad(user)});
+</script>
+
 </body>
 </html>
