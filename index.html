@@ -638,12 +638,8 @@ if('serviceWorker' in navigator&&location.protocol!=='file:'){window.addEventLis
 #syncBox input,#syncBox textarea{width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;margin:6px 0 10px;font-family:monospace}
 #syncBox button{border:none;border-radius:8px;padding:10px 12px;font-size:14px;margin:4px 4px 0 0;cursor:pointer}
 .sb1{background:#0f766e;color:#fff}.sb2{background:#e2e8f0;color:#102a43}.sb3{background:#b91c1c;color:#fff}
-body.viewmode #syncFab{background:#0f766e}
-#viewBanner{display:none;position:fixed;top:0;left:0;right:0;z-index:9998;background:#f59e0b;color:#102a43;text-align:center;font-size:12px;padding:4px 6px;font-weight:600}
-body.viewmode #viewBanner{display:block}
 #syncMsg{font-size:13px;margin-top:10px;color:#0f766e;min-height:18px}
 </style>
-<div id="viewBanner">শুধু দেখার মোড — পরিবর্তন করা যাবে না</div>
 <button id="syncFab" title="ক্লাউড সিঙ্ক">☁️</button>
 <div id="syncModal"><div id="syncBox">
   <h3>☁️ ক্লাউড সিঙ্ক</h3>
@@ -670,11 +666,6 @@ body.viewmode #viewBanner{display:block}
   <input id="admKey" placeholder="Firebase Web API Key">
   <button class="sb1" onclick="Sync.login()">লগইন</button>
   <button class="sb3" onclick="Sync.logout()">লগআউট</button>
-  <div style="margin-top:10px;border-top:1px dashed #cbd5e1;padding-top:10px">
-    <p style="margin:0 0 6px"><b>এই ডিভাইসের মোড</b></p>
-    <button class="sb2" onclick="Sync.setMode('view')">শুধু দেখা করুন</button>
-    <button class="sb2" onclick="Sync.setMode('admin')">অ্যাডমিন করুন</button>
-  </div>
   <div id="syncMsg"></div>
 </div></div>
 <script>
@@ -754,8 +745,7 @@ var Sync=(function(){
       return;
     }
     var localEmpty=(!Array.isArray(db.students)||db.students.length===0)&&Object.keys(db.expenses||{}).length===0;
-    var force=(role()==='view');
-    if(force || localEmpty || (r.updatedAt||0) >= (db.updatedAt||0)){
+    if(localEmpty || (r.updatedAt||0) >= (db.updatedAt||0)){
       db=r;
       try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}
       safeRender();
@@ -831,34 +821,7 @@ var Sync=(function(){
   }
   var AUTH='sm_auth';
   function auth(){try{return JSON.parse(localStorage.getItem(AUTH)||'null')}catch(e){return null}}
-  function role(){
-    if(localStorage.getItem('sm_forceview')==='1')return 'view';
-    var a=auth();return (a&&a.exp>Date.now())?'admin':'view';
-  }
-  function openReadOnly(){
-    var l=document.getElementById('login'),a=document.getElementById('app');
-    if(l)l.classList.add('hidden');
-    if(a)a.classList.remove('hidden');
-    try{
-      if(!window.__ini){window.__ini=1;init();}
-      else safeRender();
-    }catch(e){}
-  }
-  window.openReadOnly=openReadOnly;
-  function setMode(m){
-    if(m==='view'){
-      localStorage.setItem('sm_forceview','1');
-      msg('এই ডিভাইস এখন শুধু দেখার মোডে ✔');
-      applyRole();openReadOnly();
-      setTimeout(function(){pull(false)},300);
-      return;
-    }
-    if(!(auth()&&auth().exp>Date.now())){msg('আগে অ্যাডমিন লগইন করুন','#b91c1c');return}
-    localStorage.removeItem('sm_forceview');msg('এই ডিভাইস এখন অ্যাডমিন');
-    var ap=document.getElementById('app'),lg=document.getElementById('login');
-    if(ap)ap.classList.add('hidden');if(lg)lg.classList.remove('hidden');
-    applyRole();
-  }
+  function role(){var a=auth();return (a&&a.exp>Date.now())?'admin':'signedout'}
   function saveAuth(a){if(a)localStorage.setItem(AUTH,JSON.stringify(a));else localStorage.removeItem(AUTH);applyRole()}
   function apiKey(){var c=cfg();return c.key||localStorage.getItem('sm_api_key')||''}
   function ensureToken(cb){
@@ -891,35 +854,14 @@ var Sync=(function(){
       .then(function(o){
         if(!o.ok||!o.j.idToken){msg('লগইন ব্যর্থ: '+((o.j&&o.j.error&&o.j.error.message)||'আবার চেষ্টা করুন'),'#b91c1c');return}
         saveAuth({email:em,idToken:o.j.idToken,refreshToken:o.j.refreshToken,exp:Date.now()+Number(o.j.expiresIn||3600)*1000});
-        localStorage.removeItem('sm_forceview');
         msg('অ্যাডমিন হিসেবে লগইন হয়েছে ✔');
         document.getElementById('admPass').value='';
         push(true);
       }).catch(function(e){msg('ব্যর্থ: '+e.message,'#b91c1c')});
   }
-  function logout(){saveAuth(null);localStorage.setItem('sm_forceview','1');msg('লগআউট হয়েছে — এখন শুধু দেখা যাবে');applyRole()}
-  function applyRole(){
-    var v=role()==='view';
-    document.body.classList.toggle('viewmode',v);
-    var rn=document.getElementById('roleNow');
-    if(rn)rn.textContent=(v?'এখন: শুধু দেখা (লিখতে লগইন করুন)':'এখন: অ্যাডমিন — '+(auth()||{}).email)+' | কোড: '+cfg().code;
-    if(!v){document.querySelectorAll('button[data-hidden]').forEach(function(b){b.style.display='';b.removeAttribute('data-hidden')});document.querySelectorAll('input[data-lock]').forEach(function(e){e.disabled=false;e.removeAttribute('data-lock')});return}
-    document.querySelectorAll('button').forEach(function(b){
-      if(b.id==='syncFab'||b.closest('#syncBox'))return;
-      if(b.classList&&b.classList.contains('nav-item'))return;
-      if((b.getAttribute('onclick')||'').indexOf('showPage')>=0)return;
-      if((b.getAttribute('onclick')||'').indexOf('toggleSidebar')>=0)return;
-      if(b.classList&&b.classList.contains('mobile-menu-btn'))return;
-      var sig=((b.getAttribute('onclick')||'')+' '+(b.textContent||'')).toLowerCase();
-      if(/save|add|remove|delete|edit|import|upload|reset|toggle|pay|clear|submit/.test(sig)){b.style.display='none';b.setAttribute('data-hidden','1')}
-    });
-    document.querySelectorAll('input,select,textarea').forEach(function(e){
-      if(e.closest('#syncBox'))return;
-      if(e.id==='year'||e.id==='month')return;
-      e.disabled=true;e.setAttribute('data-lock','1');
-    });
-  }
-  function watchRole(){applyRole();setInterval(applyRole,2000);document.addEventListener('DOMContentLoaded',applyRole);}
+  function logout(){saveAuth(null);msg('ক্লাউড অ্যাডমিন লগআউট হয়েছে।');var ap=document.getElementById('app'),lg=document.getElementById('login');if(ap)ap.classList.add('hidden');if(lg)lg.classList.remove('hidden')}
+  function applyRole(){var rn=document.getElementById('roleNow');if(rn)rn.textContent=(role()==='admin'?'অ্যাডমিন সংযুক্ত: '+(auth()||{}).email:'ক্লাউড অ্যাডমিন লগইন নেই')+' | কোড: '+cfg().code;}
+  function watchRole(){applyRole();document.addEventListener('DOMContentLoaded',applyRole);}
   function on(){
     var code=(document.getElementById('syncCode').value||'').trim();
     var fb=(document.getElementById('syncFb').value||'').trim();
@@ -950,14 +892,7 @@ var Sync=(function(){
     }
   });
   watchRole();
-  function autoView(){
-    try{
-      if(localStorage.getItem('sm_forceview')==='1'){openReadOnly();setTimeout(function(){pull(false)},600)}
-    }catch(e){}
-  }
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',autoView);
-  else autoView();
-  return {on:on,off:off,push:push,pull:pull,close:close,auto:autoPush,login:login,logout:logout,setMode:setMode,recoveryDownload:recoveryDownload,recoveryRestore:recoveryRestore};
+  return {on:on,off:off,push:push,pull:pull,close:close,auto:autoPush,login:login,logout:logout,recoveryDownload:recoveryDownload,recoveryRestore:recoveryRestore};
 })();
 var _oldSave=window.save||save;
 window.save=function(){try{db.updatedAt=Date.now();preserveLocalSnapshot()}catch(e){}_oldSave.apply(null,arguments);if(window.Sync)Sync.auto()};
@@ -973,20 +908,18 @@ window.save=function(){try{db.updatedAt=Date.now();preserveLocalSnapshot()}catch
 </style>
 <div id="guardianModal" aria-hidden="true"><div id="guardianWrap">
  <button class="btn gclose" onclick="Guardian.close()">বন্ধ করুন ✕</button>
- <h2>অভিভাবক পোর্টাল</h2><p class="gmuted">মোবাইল নম্বর যাচাই করে নিজের সন্তানের তথ্য দেখুন।</p>
+ <h2>অভিভাবক পোর্টাল</h2><p class="gmuted">মোবাইল নম্বর ও পাসওয়ার্ড দিয়ে নিজের সন্তানের তথ্য দেখুন।</p>
  <div id="guardianLogin" class="gcard">
-  <label>ভারতীয় মোবাইল নম্বর</label><input id="guardianPhone" type="tel" inputmode="numeric" placeholder="১০ সংখ্যার মোবাইল নম্বর">
-  <div id="guardianRecaptcha"></div>
-  <button class="btn green" onclick="Guardian.sendOtp()">SMS OTP পাঠান</button>
-  <div id="guardianOtpArea" class="hidden"><label>SMS OTP</label><input id="guardianOtp" inputmode="numeric" autocomplete="one-time-code" placeholder="৬ সংখ্যার OTP"><button class="btn" onclick="Guardian.verifyOtp()">যাচাই করে প্রবেশ করুন</button></div>
+  <label>ভারতীয় মোবাইল নম্বর</label><input id="guardianPhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="১০ সংখ্যার মোবাইল নম্বর">
+  <label>পাসওয়ার্ড</label><input id="guardianPassword" type="password" autocomplete="current-password" placeholder="পাসওয়ার্ড লিখুন" onkeydown="if(event.key==='Enter')Guardian.login()">
+  <button class="btn green" onclick="Guardian.login()">লগইন করুন</button>
   <p id="guardianMsg" class="error"></p>
  </div>
  <div id="guardianData" class="hidden"></div>
- <div id="guardianCaptchaError" class="gmuted"></div>
 </div></div>
 <script type="module">
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import { getAuth, RecaptchaVerifier, signInWithPhoneNumber, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import { getAuth, signInWithEmailAndPassword, updatePassword, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 const guardianFirebaseConfig={
  apiKey:'AIzaSyAhBCCvZD2KMpzCIZwBDUur-Mi5PECP5ys',
  authDomain:'madrasa-al-inshirah-7dda5.firebaseapp.com',
@@ -998,21 +931,19 @@ const guardianFirebaseConfig={
  measurementId:'G-RHK2TQ0LYT'
 };
 const gApp=getApps().find(a=>a.name==='guardianPortal')||initializeApp(guardianFirebaseConfig,'guardianPortal');
-const gAuth=getAuth(gApp);let gVerifier=null,gConfirmation=null;
+const gAuth=getAuth(gApp);
 const gEl=id=>document.getElementById(id);
 function gPhone10(v){let n=String(v||'').replace(/\D/g,'');if(n.startsWith('91')&&n.length===12)n=n.slice(2);if(n.startsWith('0')&&n.length===11)n=n.slice(1);return n.length===10?n:''}
 function gEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function gMoney(v){return '₹'+Number(v||0).toLocaleString('en-IN')}
 function gMonthLabel(k){let a=String(k).split('-');let m=Number(a[1]);return (['','জানুয়ারি','ফেব্রুয়ারি','মার্চ','এপ্রিল','মে','জুন','জুলাই','আগস্ট','সেপ্টেম্বর','অক্টোবর','নভেম্বর','ডিসেম্বর'][m]||a[1])+' '+a[0]}
 function gMsg(t,bad=false){gEl('guardianMsg').textContent=t;gEl('guardianMsg').style.color=bad?'#b91c1c':'#0f766e'}
-function gInitCaptcha(){if(gVerifier)return;gVerifier=new RecaptchaVerifier(gAuth,'guardianRecaptcha',{size:'normal',callback:()=>{},'expired-callback':()=>{gMsg('reCAPTCHA-এর মেয়াদ শেষ হয়েছে। আবার চেষ্টা করুন।',true)}})}
-async function gSend(){let n=gPhone10(gEl('guardianPhone').value);if(!n){gMsg('সঠিক ১০ সংখ্যার ভারতীয় মোবাইল নম্বর দিন।',true);return}try{gMsg('reCAPTCHA যাচাই হচ্ছে…');gInitCaptcha();await gVerifier.render();gConfirmation=await signInWithPhoneNumber(gAuth,'+91'+n,gVerifier);gEl('guardianOtpArea').classList.remove('hidden');gMsg('OTP পাঠানো হয়েছে। SMS দেখে কোড লিখুন।')}catch(e){gMsg('OTP পাঠানো যায়নি: '+(e.message||e),true);try{if(gVerifier){await gVerifier.clear();gVerifier=null}}catch(_){}}}
-async function gVerify(){let code=(gEl('guardianOtp').value||'').trim();if(!gConfirmation||!/^\d{6}$/.test(code)){gMsg('৬ সংখ্যার OTP লিখুন।',true);return}try{await gConfirmation.confirm(code);gMsg('মোবাইল নম্বর যাচাই হয়েছে। তথ্য আনা হচ্ছে…')}catch(e){gMsg('OTP সঠিক নয় বা মেয়াদ শেষ হয়েছে।',true)}}
-async function gLoad(user){try{let n=gPhone10(user.phoneNumber);if(!n)throw new Error('যাচাইকৃত নম্বরটি ভারতীয় ১০ সংখ্যার নম্বর নয়।');let token=await user.getIdToken(true);let url=guardianFirebaseConfig.databaseURL+'/guardian_portal/'+n+'.json?auth='+encodeURIComponent(token);let r=await fetch(url);let data=await r.json();if(!r.ok)throw new Error(data?.error||('HTTP '+r.status));if(!data||!Array.isArray(data.students)||!data.students.length)throw new Error('এই নম্বরের সঙ্গে কোনো শিক্ষার্থীর তথ্য পাওয়া যায়নি। মাদ্রাসার অ্যাডমিনকে আপনার নম্বর যাচাই করতে বলুন।');gEl('guardianLogin').classList.add('hidden');gEl('guardianData').classList.remove('hidden');gRender(data.students)}catch(e){gMsg(e.message||'তথ্য আনা যায়নি।',true);gEl('guardianLogin').classList.remove('hidden')}}
+function gGuardianEmail(n){return 'guardian-'+n+'@madrasa-al-inshirah-7dda5.firebaseapp.com'}
+async function gLogin(){let n=gPhone10(gEl('guardianPhone').value),pw=(gEl('guardianPassword').value||'').trim();if(!n){gMsg('সঠিক ১০ সংখ্যার ভারতীয় মোবাইল নম্বর দিন।',true);return}if(!pw){gMsg('পাসওয়ার্ড লিখুন।',true);return}try{gMsg('লগইন হচ্ছে…');let cred=await signInWithEmailAndPassword(gAuth,gGuardianEmail(n),pw);if(pw===n.slice(-4)){let next=prompt('প্রথমবার প্রবেশ করেছেন। নিরাপত্তার জন্য নতুন পাসওয়ার্ড দিন (কমপক্ষে ৬ অক্ষর)।');if(!next||next.length<6){await signOut(gAuth);gMsg('নতুন পাসওয়ার্ড না দিলে প্রবেশ করা যাবে না।',true);return}await updatePassword(cred.user,next);gMsg('নতুন পাসওয়ার্ড সংরক্ষিত হয়েছে। তথ্য আনা হচ্ছে…')}else{gMsg('লগইন সফল। তথ্য আনা হচ্ছে…')}await gLoad(cred.user)}catch(e){let m=e&&e.code==='auth/invalid-credential'?'মোবাইল নম্বর বা পাসওয়ার্ড সঠিক নয়।':(e.message||'লগইন করা যায়নি।');gMsg(m,true)}}
+async function gLoad(user){try{let match=String(user.email||'').match(/^guardian-(\d{10})@madrasa-al-inshirah-7dda5\.firebaseapp\.com$/);let n=match&&match[1];if(!n)throw new Error('অভিভাবক অ্যাকাউন্টের নম্বর মিলছে না।');let token=await user.getIdToken(true);let url=guardianFirebaseConfig.databaseURL+'/guardian_portal/'+n+'.json?auth='+encodeURIComponent(token);let r=await fetch(url);let data=await r.json();if(!r.ok)throw new Error(data?.error||('HTTP '+r.status));if(!data||!Array.isArray(data.students)||!data.students.length)throw new Error('এই নম্বরের সঙ্গে কোনো শিক্ষার্থীর তথ্য পাওয়া যায়নি। মাদ্রাসার অ্যাডমিনকে আপনার নম্বর যাচাই করতে বলুন।');gEl('guardianLogin').classList.add('hidden');gEl('guardianData').classList.remove('hidden');gRender(data.students)}catch(e){gMsg(e.message||'তথ্য আনা যায়নি।',true);gEl('guardianLogin').classList.remove('hidden')}}
 function gRender(students){let html='<h3>আপনার সন্তানের তথ্য</h3><p class="gmuted">শুধুমাত্র দেখার সুবিধা — কোনো তথ্য পরিবর্তন করা যাবে না।</p>';students.forEach(s=>{let fee=Number(s.fee||0),pays=s.payments||{},now=new Date(),key=now.getFullYear()+'-'+now.getMonth(),paid=Number(pays[key]||0),due=Math.max(0,fee-paid),att=s.attendance||{},dates=Object.keys(att).sort().reverse();let counts={present:0,absent:0,leave:0},periods={weekly:{present:0,absent:0,leave:0},monthly:{present:0,absent:0,leave:0},yearly:{present:0,absent:0,leave:0}};let today=new Date(),weekStart=new Date(today);weekStart.setDate(today.getDate()-((today.getDay()+6)%7));weekStart.setHours(0,0,0,0);dates.forEach(d=>{let st=att[d],dt=new Date(d+'T00:00:00');if(counts[st]!==undefined)counts[st]++;if(periods.yearly[st]!==undefined&&dt.getFullYear()===today.getFullYear())periods.yearly[st]++;if(periods.monthly[st]!==undefined&&dt.getFullYear()===today.getFullYear()&&dt.getMonth()===today.getMonth())periods.monthly[st]++;if(periods.weekly[st]!==undefined&&dt>=weekStart&&dt<=today)periods.weekly[st]++});let paymentRows=Object.keys(pays).sort().reverse().map(k=>'<tr><td>'+gEsc(gMonthLabel(k))+'</td><td>'+gMoney(pays[k])+'</td></tr>').join('')||'<tr><td colspan="2">কোনো জমার তথ্য নেই</td></tr>';let attendanceRows=dates.map(d=>'<tr><td>'+gEsc(d)+'</td><td>'+({present:'উপস্থিত',absent:'অনুপস্থিত',leave:'ছুটি'}[att[d]]||gEsc(att[d]))+'</td></tr>').join('')||'<tr><td colspan="2">কোনো হাজিরার তথ্য নেই</td></tr>';html+='<section class="gcard"><h3>'+gEsc(s.name||'শিক্ষার্থী')+'</h3><p class="gmuted">রোল: '+gEsc(s.roll||'—')+' · অভিভাবক: '+gEsc(s.guardian||'—')+'</p><div class="gstats"><div class="gstat"><span class="gmuted">মাসিক বেতন</span><b>'+gMoney(fee)+'</b></div><div class="gstat"><span class="gmuted">এই মাসে জমা</span><b>'+gMoney(paid)+'</b></div><div class="gstat"><span class="gmuted">এই মাসের বকেয়া</span><b>'+gMoney(due)+'</b></div></div><h4>বেতন জমার হিসাব</h4><div class="gtable"><table><thead><tr><th>মাস</th><th>জমা</th></tr></thead><tbody>'+paymentRows+'</tbody></table></div><h4>হাজিরার সারাংশ</h4><div class="gstats"><div class="gstat"><span class="gmuted">উপস্থিত</span><b>'+counts.present+'</b></div><div class="gstat"><span class="gmuted">অনুপস্থিত</span><b>'+counts.absent+'</b></div><div class="gstat"><span class="gmuted">ছুটি</span><b>'+counts.leave+'</b></div></div><h4>সাপ্তাহিক, মাসিক ও বাৎসরিক হাজিরা</h4><div class="gstats"><div class="gstat"><span class="gmuted">এই সপ্তাহে উপস্থিত</span><b>'+periods.weekly.present+'</b><span class="gmuted">অনুপস্থিত '+periods.weekly.absent+' · ছুটি '+periods.weekly.leave+'</span></div><div class="gstat"><span class="gmuted">এই মাসে উপস্থিত</span><b>'+periods.monthly.present+'</b><span class="gmuted">অনুপস্থিত '+periods.monthly.absent+' · ছুটি '+periods.monthly.leave+'</span></div><div class="gstat"><span class="gmuted">এই বছরে উপস্থিত</span><b>'+periods.yearly.present+'</b><span class="gmuted">অনুপস্থিত '+periods.yearly.absent+' · ছুটি '+periods.yearly.leave+'</span></div></div><h4>দৈনিক হাজিরা</h4><div class="gtable"><table><thead><tr><th>তারিখ</th><th>অবস্থা</th></tr></thead><tbody>'+attendanceRows+'</tbody></table></div></section>'});gEl('guardianData').innerHTML=html+'<button class="btn red" onclick="Guardian.logout()">লগআউট</button>'}
 window.publishGuardianRecords=async function(database,token){if(!database||!Array.isArray(database.students)||!token)return;let grouped={};database.students.forEach(s=>{let n=gPhone10(s.phone);if(!n)return;let attendance={};Object.entries(database.attendance||{}).forEach(([date,byStudent])=>{let status=byStudent&&byStudent[String(s.id)];if(status)attendance[date]=status});(grouped[n]||(grouped[n]=[])).push({id:s.id,roll:s.roll||'',name:s.name||'',guardian:s.guardian||'',fee:Number(s.fee||0),payments:s.payments||{},attendance})});let jobs=Object.entries(grouped).map(([n,students])=>fetch(guardianFirebaseConfig.databaseURL+'/guardian_portal/'+n+'.json?auth='+encodeURIComponent(token),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({students,updatedAt:Date.now()})}));let results=await Promise.allSettled(jobs);let failed=results.filter(x=>x.status==='rejected').length;if(failed)console.warn('Guardian projection publish failed',failed);else console.info('Guardian records published',results.length)};
-window.Guardian={open(){gEl('guardianModal').style.display='block';gEl('guardianModal').setAttribute('aria-hidden','false');gInitCaptcha()},close(){gEl('guardianModal').style.display='none';gEl('guardianModal').setAttribute('aria-hidden','true')},sendOtp:gSend,verifyOtp:gVerify,async logout(){await signOut(gAuth);gEl('guardianData').classList.add('hidden');gEl('guardianData').innerHTML='';gEl('guardianLogin').classList.remove('hidden');gEl('guardianOtpArea').classList.add('hidden');gMsg('লগআউট হয়েছে।')}};
-onAuthStateChanged(gAuth,user=>{if(user&&gEl('guardianModal').style.display==='block')gLoad(user)});
+window.Guardian={open(){gEl('guardianModal').style.display='block';gEl('guardianModal').setAttribute('aria-hidden','false');gEl('guardianPhone').focus()},close(){gEl('guardianModal').style.display='none';gEl('guardianModal').setAttribute('aria-hidden','true')},login:gLogin,async logout(){await signOut(gAuth);gEl('guardianData').classList.add('hidden');gEl('guardianData').innerHTML='';gEl('guardianLogin').classList.remove('hidden');gEl('guardianPassword').value='';gMsg('লগআউট হয়েছে।')}};
 </script>
 
 </body>
